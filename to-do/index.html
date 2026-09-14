@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;700&family=Libre+Baskerville:wght@400;700&family=Marcellus&display=swap" rel="stylesheet">
+  <title>To-Do Dashboard</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a href="../index.html" class="name-link">← Andrés Dávila-Ospina</a>
+      <h1>To-Do Dashboard</h1>
+    </div>
+  </header>
+
+  <main>
+    <section class="controls">
+      <div class="label-filters" id="labelFilters"></div>
+      <div class="view-toggle" id="viewToggle">
+        <button data-view="active" class="active">Active</button>
+        <button data-view="all">All</button>
+        <button data-view="done">Done</button>
+      </div>
+      <div class="search-and-actions">
+        <input type="search" id="searchBox" placeholder="Search tasks…" />
+        <button id="syncBtn" class="fab fab-secondary fab-inline" title="Sync (download updated tasks.json)">⟳</button>
+        <button id="addTaskBtn" class="fab fab-primary fab-inline" title="Add task">+</button>
+      </div>
+    </section>
+
+    <section class="task-list" id="taskList"></section>
+
+    <section class="tracker" id="tracker">
+      <div class="tracker-card">
+        <span class="tracker-number" id="statTotal">0</span>
+        <span class="tracker-caption">Total</span>
+      </div>
+      <div class="tracker-card">
+        <span class="tracker-number" id="statOpen">0</span>
+        <span class="tracker-caption">Open</span>
+      </div>
+      <div class="tracker-card">
+        <span class="tracker-number" id="statDone">0</span>
+        <span class="tracker-caption">Done</span>
+      </div>
+      <div class="tracker-card">
+        <span class="tracker-number" id="statRate">0%</span>
+        <span class="tracker-caption">Completion</span>
+      </div>
+    </section>
+
+    <section class="achievements">
+      <h2>Recently Completed</h2>
+      <ul id="achievementsList" class="achievements-list"></ul>
+    </section>
+  </main>
+
+  <div id="syncStatus" class="sync-toast hidden"></div>
+
+  <div id="taskModal" class="modal hidden">
+    <div class="modal-content">
+      <h2 id="modalTitle">New Task</h2>
+      <label for="taskTitleInput">Title</label>
+      <input type="text" id="taskTitleInput" maxlength="120" />
+
+      <label for="taskDescInput">Description</label>
+      <textarea id="taskDescInput" rows="4"></textarea>
+
+      <label for="taskLabelInput">Label</label>
+      <select id="taskLabelInput"></select>
+
+      <div class="modal-actions">
+        <button id="deleteTaskBtn" class="btn-danger hidden">Delete</button>
+        <div class="modal-actions-right">
+          <button id="cancelModalBtn" class="btn-ghost">Cancel</button>
+          <button id="saveTaskBtn" class="btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Private task dashboard — not linked from the public site.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
