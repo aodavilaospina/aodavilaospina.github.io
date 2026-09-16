@@ -441,7 +441,7 @@
   },
   {
     "id": "t-mu3n3oud-17b0s",
-    "title": "Final task of today 4: submit monetary policy proposal",
+    "title": "Submit monetary policy proposal",
     "description": "",
     "label": "Research",
     "status": "open",
@@ -452,8 +452,8 @@
   },
   {
     "id": "t-mu3n3wwm-u4xtk",
-    "title": "Final task of today 3: write down monetary policy proposal",
-    "description": "",
+    "title": "Write down monetary policy proposal",
+    "description": "Claude running the new version, to be checked tomorrow after section.",
     "label": "Research",
     "status": "open",
     "createdAt": "2026-09-15T05:08:12.502Z",
@@ -466,9 +466,9 @@
     "title": "Final task of today 2: submit Gardner fellowship proposal",
     "description": "",
     "label": "Research",
-    "status": "open",
+    "status": "done",
     "createdAt": "2026-09-15T05:08:27.375Z",
-    "completedAt": null,
+    "completedAt": "2026-09-16T06:49:30.003Z",
     "source": "manual",
     "whiteboardRef": null
   },
@@ -477,9 +477,9 @@
     "title": "Final task of today 1: submit readings to Bcourses",
     "description": "",
     "label": "Teaching",
-    "status": "open",
+    "status": "done",
     "createdAt": "2026-09-15T05:08:40.333Z",
-    "completedAt": null,
+    "completedAt": "2026-09-16T05:56:19.102Z",
     "source": "manual",
     "whiteboardRef": null
   }
