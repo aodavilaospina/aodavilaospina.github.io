@@ -81,9 +81,9 @@
     "title": "Coordinate Labor Therapy schedule + call Marion",
     "description": "",
     "label": "Personal",
-    "status": "open",
+    "status": "done",
     "createdAt": "2026-09-14T00:00:00.000Z",
-    "completedAt": null,
+    "completedAt": "2026-09-15T00:00:00.000Z",
     "source": "whiteboard",
     "whiteboardRef": "IMG_0866.HEIC"
   },
@@ -306,5 +306,181 @@
     "completedAt": null,
     "source": "whiteboard",
     "whiteboardRef": "IMG_0865.HEIC"
+  },
+  {
+    "id": "wb-28",
+    "title": "Send instructions to URAP students",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-29",
+    "title": "Check Andreas R6",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-30",
+    "title": "Organize section materials",
+    "description": "Book + Bcourses.",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-31",
+    "title": "Write down PSET 1 + PSET 2 solutions",
+    "description": "",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-32",
+    "title": "Check Nick Bloom's paper",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-33",
+    "title": "Set up Labor Therapy",
+    "description": "Calendar invite, instructions, and sign-up.",
+    "label": "Personal",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 22 AM.jpg"
+  },
+  {
+    "id": "wb-34",
+    "title": "Door tag portrait",
+    "description": "Handwriting was hard to read on this one — please double check against the whiteboard.",
+    "label": "Admin",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 30 AM.jpg"
+  },
+  {
+    "id": "wb-35",
+    "title": "Task with Andrés: CES condition",
+    "description": "Check whether ∂w/∂A_L < 0.",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": null,
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 27 AM.jpg"
+  },
+  {
+    "id": "wb-36",
+    "title": "Meeting with Tito",
+    "description": "",
+    "label": "Admin",
+    "status": "done",
+    "createdAt": "2026-09-15T00:00:00.000Z",
+    "completedAt": "2026-09-15T00:00:00.000Z",
+    "source": "whiteboard",
+    "whiteboardRef": "Photo Sep 15 2026, 11 37 27 AM.jpg"
+  },
+  {
+    "id": "t-mu3n0713-n6d9o",
+    "title": "Final task of today 7: check to-do in preparation for tomorrow",
+    "description": "",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T05:05:18.999Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n0l2p-3sopb",
+    "title": "Final task of today 6: check everything is ready for tomorrow's section",
+    "description": "",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T05:05:37.201Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n3ggu-rg886",
+    "title": "Final task of today 5: revise, finetune and upload section slides",
+    "description": "",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T05:07:51.198Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n3oud-17b0s",
+    "title": "Final task of today 4: submit monetary policy proposal",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T05:08:02.053Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n3wwm-u4xtk",
+    "title": "Final task of today 3: write down monetary policy proposal",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T05:08:12.502Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n48dr-ajfpf",
+    "title": "Final task of today 2: submit Gardner fellowship proposal",
+    "description": "",
+    "label": "Research",
+    "status": "open",
+    "createdAt": "2026-09-15T05:08:27.375Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
+  },
+  {
+    "id": "t-mu3n4idp-xdxm9",
+    "title": "Final task of today 1: submit readings to Bcourses",
+    "description": "",
+    "label": "Teaching",
+    "status": "open",
+    "createdAt": "2026-09-15T05:08:40.333Z",
+    "completedAt": null,
+    "source": "manual",
+    "whiteboardRef": null
   }
 ]
