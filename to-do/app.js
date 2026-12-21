@@ -16,6 +16,7 @@ const account=session()?.id||'local'
 const key='andy.todo.v1.'+account
 const devices='andy.todo.v1.local'
 let today=iso(new Date()),week=monday(today),month=today.slice(0,7)+'-01'
+let queued=false
 let incoming=[]
 let records=read(key,null), filter='active', category='', views=new Set(), editing, day, timer, busy=false
 const tasks=()=>records.flatMap(r=>r.task?[r.task]:[])
@@ -45,7 +46,8 @@ function mutate(id,task){
   setTimeout(sync,100)
 }
 async function sync(){
-  if(session()?.id!==account||busy||!navigator.onLine||document.hidden){status();return}
+  if(busy){queued=true;return}
+  if(session()?.id!==account||!navigator.onLine||document.hidden){status();return}
   busy=true;status()
   try{
     await navigator.locks.request(key,async()=>{
@@ -57,7 +59,10 @@ async function sync(){
     if(JSON.stringify(shared)!==JSON.stringify(incoming)){incoming=shared;render()}
     notice()
   }catch(e){notice('Sync paused. Changes kept on this device. '+e.message)}
-  finally{busy=false;status()}
+  finally{
+    busy=false;status()
+    if(queued){queued=false;setTimeout(sync,50)}
+  }
 }
 function status(){
   $('state').textContent=!session()?'Sign in · Device':!navigator.onLine?'Offline':records.some(r=>r.conflict)?'Review conflict':busy?'Syncing…':records.some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
