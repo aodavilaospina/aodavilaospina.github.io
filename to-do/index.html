@@ -1,91 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;700&family=Libre+Baskerville:wght@400;700&family=Marcellus&display=swap" rel="stylesheet">
-  <title>To-Do Dashboard</title>
-  <link rel="stylesheet" href="../css/style.css" />
-  <link rel="stylesheet" href="style.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#002852">
+<meta name="robots" content="noindex,nofollow">
+<title>To-Do · Andrés Dávila-Ospina</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <a href="../index.html" class="name-link">← Andrés Dávila-Ospina</a>
-      <h1>To-Do Dashboard</h1>
-    </div>
-  </header>
-
-  <main>
-    <section class="controls">
-      <div class="label-filters" id="labelFilters"></div>
-      <div class="view-toggle" id="viewToggle">
-        <button data-view="active" class="active">Active</button>
-        <button data-view="all">All</button>
-        <button data-view="done">Done</button>
-      </div>
-      <div class="search-and-actions">
-        <input type="search" id="searchBox" placeholder="Search tasks…" />
-        <button id="syncBtn" class="fab fab-secondary fab-inline" title="Sync (download updated tasks.json)">⟳</button>
-        <button id="addTaskBtn" class="fab fab-primary fab-inline" title="Add task">+</button>
-      </div>
-    </section>
-
-    <section class="task-list" id="taskList"></section>
-
-    <section class="tracker" id="tracker">
-      <div class="tracker-card">
-        <span class="tracker-number" id="statTotal">0</span>
-        <span class="tracker-caption">Total</span>
-      </div>
-      <div class="tracker-card">
-        <span class="tracker-number" id="statOpen">0</span>
-        <span class="tracker-caption">Open</span>
-      </div>
-      <div class="tracker-card">
-        <span class="tracker-number" id="statDone">0</span>
-        <span class="tracker-caption">Done</span>
-      </div>
-      <div class="tracker-card">
-        <span class="tracker-number" id="statRate">0%</span>
-        <span class="tracker-caption">Completion</span>
-      </div>
-    </section>
-
-    <section class="achievements">
-      <h2>Recently Completed</h2>
-      <ul id="achievementsList" class="achievements-list"></ul>
-    </section>
-  </main>
-
-  <div id="syncStatus" class="sync-toast hidden"></div>
-
-  <div id="taskModal" class="modal hidden">
-    <div class="modal-content">
-      <h2 id="modalTitle">New Task</h2>
-      <label for="taskTitleInput">Title</label>
-      <input type="text" id="taskTitleInput" maxlength="120" />
-
-      <label for="taskDescInput">Description</label>
-      <textarea id="taskDescInput" rows="4"></textarea>
-
-      <label for="taskLabelInput">Label</label>
-      <select id="taskLabelInput"></select>
-
-      <div class="modal-actions">
-        <button id="deleteTaskBtn" class="btn-danger hidden">Delete</button>
-        <div class="modal-actions-right">
-          <button id="cancelModalBtn" class="btn-ghost">Cancel</button>
-          <button id="saveTaskBtn" class="btn-primary">Save</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <footer>
-    <p>Private task dashboard — not linked from the public site.</p>
-  </footer>
-
-  <script src="app.js"></script>
-</body>
-</html>
+<header><div class="header-inner">
+<a class="name-link" href="https://aodavilaospina.github.io/">← Andrés Dávila-Ospina</a>
+<h1>To-Do Dashboard</h1>
+<nav id="views" aria-label="Visible sections"></nav></div></header>
+<main>
+<div class="controls">
+<div id="labels" class="label-filters"></div>
+<div class="search-and-actions">
+<input type="search" id="searchBox" placeholder="Search tasks…" aria-label="Search tasks">
+<button class="fab fab-inline fab-primary" id="individual" aria-label="New individual task" title="Individual task">+</button>
+<button class="fab fab-inline fab-secondary" id="group" aria-label="New group task" title="Group task"><svg width="27" height="22" viewBox="0 0 30 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"><circle cx="6" cy="7" r="3"/><circle cx="24" cy="7" r="3"/><path d="M1 19Q1 11 9 13M29 19Q29 11 21 13M11 15h8m-4-4v8"/></svg></button>
+</div></div>
+<div class="line"><div class="view-toggle" id="filters"></div>
+<button id="settings" title="Data, preferences and sync"><span id="state">This device</span> ⚙</button></div>
+<p id="notice" hidden role="alert"></p>
+<div id="content"></div>
+<footer>Andrés Dávila-Ospina &nbsp; · &nbsp; <button id="prefs">Settings & backups</button></footer>
+</main>
+<dialog id="editor">
+<form id="edit"><div class="line"><h2 id="heading">New task</h2><button type="button" data-close aria-label="Cancel">✕</button></div>
+<label>Task<input id="title" required maxlength="200" autocomplete="off" placeholder="What needs doing?"></label>
+<label>Description<textarea id="desc" rows="2" placeholder="Optional notes or links"></textarea></label>
+<div class="line"><label>Label<select id="label"></select></label><label><input type="checkbox" id="star"> ★ Next Up</label></div>
+<div class="line"><label>Plan for<input type="date" id="plan"></label><label>Deadline<input type="date" id="due"></label></div>
+<div id="team"><label>Co-authors<input id="people" list="contacts" placeholder="Name or email, separated by commas"></label><datalist id="contacts"></datalist>
+<label id="shareLine"><input type="checkbox" id="share"> Share with listed email addresses</label>
+<small id="scope">Private until shared. Members see the title, notes, dates and entire checklist, including assignees. No mail is sent.</small></div>
+<details id="more"><summary>Subtasks</summary><label>One per line<span id="assign"> · assign using “Task | name@email.com”</span><textarea rows="4" id="steps" placeholder="Read the draft&#10;Check the figures"></textarea></label></details>
+<div class="line"><button type="button" id="remove">Delete</button><button type="button" data-close>Cancel</button><button class="primary" type="submit">Save task</button></div>
+</form></dialog>
+<dialog id="panel"><div class="line"><h2 id="panelTitle"></h2><button data-close aria-label="Close">✕</button></div><div id="body"></div></dialog>
+<div id="toast" role="status" hidden class="sync-toast"></div>
+<script type="module" src="app.js"></script>
+</body></html>

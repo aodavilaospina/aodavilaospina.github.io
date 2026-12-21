@@ -1,417 +1,431 @@
-// === To-Do dashboard logic ===
-//
-// tasks.json is the source of truth from the repo. On every page load we fetch
-// it fresh, so anything Claude adds (whiteboard tasks) shows up immediately.
-// Anything you change locally (the + button, checkboxes, edits, deletes) that
-// hasn't been synced yet is kept separately in localStorage as "overrides" and
-// layered on top of the fresh fetch, so your unsynced work never gets lost.
-// The Sync button flattens overrides + base into one file and downloads it —
-// that's the copy that should get committed back into tasks.json.
-
-const BASE_CACHE_KEY = "todoDashboard_base_v2";
-const OVERRIDES_KEY = "todoDashboard_overrides_v2";
-
-const DEFAULT_LABELS = [
-  { name: "Research", color: "rgb(70, 130, 180)" },
-  { name: "Teaching", color: "rgb(0, 40, 82)" },
-  { name: "Admin", color: "rgb(219, 150, 52)" },
-  { name: "Personal", color: "#5c8a5c" },
-  { name: "Website", color: "#7d5a8c" },
-];
-
-let baseTasks = [];
-let overrides = { newTasks: [], edits: {}, deletes: [] };
-let tasks = [];
-let currentView = "active";
-let activeLabelFilter = null;
-let searchTerm = "";
-let editingTaskId = null;
-
-const els = {
-  taskList: document.getElementById("taskList"),
-  labelFilters: document.getElementById("labelFilters"),
-  viewToggle: document.getElementById("viewToggle"),
-  searchBox: document.getElementById("searchBox"),
-  achievementsList: document.getElementById("achievementsList"),
-  statTotal: document.getElementById("statTotal"),
-  statOpen: document.getElementById("statOpen"),
-  statDone: document.getElementById("statDone"),
-  statRate: document.getElementById("statRate"),
-  addTaskBtn: document.getElementById("addTaskBtn"),
-  syncBtn: document.getElementById("syncBtn"),
-  syncStatus: document.getElementById("syncStatus"),
-  modal: document.getElementById("taskModal"),
-  modalTitle: document.getElementById("modalTitle"),
-  titleInput: document.getElementById("taskTitleInput"),
-  descInput: document.getElementById("taskDescInput"),
-  labelInput: document.getElementById("taskLabelInput"),
-  saveBtn: document.getElementById("saveTaskBtn"),
-  cancelBtn: document.getElementById("cancelModalBtn"),
-  deleteBtn: document.getElementById("deleteTaskBtn"),
-};
-
-function uid() {
-  return "t-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+import {labels,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
+import {enabled,session,login,signup,logout,reconcile,rpc} from './sync.js'
+const $=id=>document.getElementById(id)
+const el=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text})
+function button(text,fn,cls='',title=''){
+  return Object.assign(el('button',cls,text),{type:'button',onclick:fn,title})
 }
-
-function labelColor(name) {
-  const found = DEFAULT_LABELS.find((l) => l.name === name);
-  return found ? found.color : "#888";
+function check(text,checked,fn){
+  const input=Object.assign(el('input'),{type:'checkbox',checked,onchange:fn})
+  input.setAttribute('aria-label',text)
+  return input
 }
-
-function loadOverrides() {
-  const raw = localStorage.getItem(OVERRIDES_KEY);
-  if (!raw) return { newTasks: [], edits: {}, deletes: [] };
-  try {
-    const parsed = JSON.parse(raw);
-    return {
-      newTasks: parsed.newTasks || [],
-      edits: parsed.edits || {},
-      deletes: parsed.deletes || [],
-    };
-  } catch (e) {
-    return { newTasks: [], edits: {}, deletes: [] };
+const read=(key,fallback)=>JSON.parse(localStorage.getItem(key)||JSON.stringify(fallback))
+const local=location.hostname==='127.0.0.1'||location.hostname==='localhost'
+const account=session()?.id||'local'
+const key='andy.todo.v1.'+account
+const devices='andy.todo.v1.local'
+let today=iso(new Date()),week=monday(today),month=today.slice(0,7)+'-01'
+let incoming=[]
+let records=read(key,null), filter='active', category='', views=new Set(), editing, day, timer, busy=false
+const tasks=()=>records.flatMap(r=>r.task?[r.task]:[])
+const fmt=(s,opt={month:'short',day:'numeric'})=>date(s).toLocaleDateString('en-US',opt)
+const open=t=>t.status!=='done'
+const stamp=()=>new Date().toISOString()
+function notice(msg=''){$('notice').hidden=!msg;$('notice').textContent=msg}
+function toast(msg,undo){
+  clearTimeout(timer)
+  $('toast').hidden=false
+  $('toast').textContent=msg
+  if(undo)$('toast').append(button('Undo',()=>{$('toast').hidden=true;undo()}))
+  timer=setTimeout(()=>$('toast').hidden=true,6000)
+}
+function write(next){
+  if((session()?.id||'local')!==account){location.reload();throw Error('Account changed')}
+  try{localStorage.setItem(key,JSON.stringify(next))}
+  catch(e){alert('Storage full or unavailable. Export your list before continuing.');throw e}
+  records=next
+  render()
+}
+function mutate(id,task){
+  const row=records.find(x=>x.id===id)
+  if(row?.conflict){alert('Review the sync conflict in Settings first.');return}
+  const next={id,version:row?.version||0,task,dirty:true}
+  write(row?records.map(x=>x.id===id?next:x):[next,...records])
+  setTimeout(sync,100)
+}
+async function sync(){
+  if(session()?.id!==account||busy||!navigator.onLine||document.hidden){status();return}
+  busy=true;status()
+  try{
+    await navigator.locks.request(key,async()=>{
+      if(session()?.id!==account)return
+      records=read(key,[])
+      await reconcile(()=>records,write)
+    })
+    const shared=await rpc('groups')
+    if(JSON.stringify(shared)!==JSON.stringify(incoming)){incoming=shared;render()}
+    notice()
+  }catch(e){notice('Sync paused. Changes kept on this device. '+e.message)}
+  finally{busy=false;status()}
+}
+function status(){
+  $('state').textContent=!session()?'Sign in · Device':!navigator.onLine?'Offline':records.some(r=>r.conflict)?'Review conflict':busy?'Syncing…':records.some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
+}
+function close(){for(const d of document.querySelectorAll('dialog[open]'))d.close();day=null}
+function panel(title){
+  close()
+  $('panelTitle').textContent=title
+  $('body').replaceChildren()
+  $('panel').showModal()
+  return $('body')
+}
+function edit(t,group=false,when=''){
+  close()
+  editing=t
+  $('edit').reset()
+  group=t?.group??group
+  $('team').hidden=$('assign').hidden=!group
+  $('heading').textContent=(t?'Edit':'New')+(group?' group task':' task')
+  $('title').value=t?.title||''
+  $('desc').value=t?.description||''
+  $('label').value=t?.label||category||'General'
+  $('star').checked=!!t?.star
+  $('plan').value=t?.plan??(t?'':when||today)
+  $('due').value=t?.due||''
+  $('people').value=t?.people||''
+  $('shareLine').hidden=!session()
+  $('share').checked=!!t?.sharedWith?.length
+  $('scope').textContent=session()?'Members see title, notes, dates and the whole checklist, including assignees. No mail is sent.':'Sign in to share. Device-only groups are private.'
+  $('contacts').replaceChildren(...[...new Set(tasks().flatMap(x=>x.people?.split(',').map(a=>a.trim())||[]).filter(Boolean))].map(x=>new Option(x,x)))
+  $('steps').value=t?.steps.map(s=>s.text).join('\n')||''
+  $('more').open=!!$('steps').value
+  $('remove').hidden=!t
+  $('editor').showModal()
+  $('title').focus()
+}
+$('edit').onsubmit=e=>{
+  e.preventDefault()
+  if(!$('title').value.trim())return $('title').focus()
+  const current=tasks().find(t=>t.id===editing?.id)
+  if(editing&&JSON.stringify(current)!==JSON.stringify(editing)){alert('This task changed while open. Reopen it before saving.');return}
+  const t={...editing||{id:crypto.randomUUID(),createdAt:stamp(),status:'open',source:'manual'},title:$('title').value.trim(),
+    description:$('desc').value.trim(),label:$('label').value,star:$('star').checked,plan:$('plan').value,due:$('due').value,
+    group:!$('team').hidden,people:$('people').value.trim(),steps:checklist($('steps').value,editing?.steps)}
+  t.sharedWith=[]
+  if(t.group && $('share').checked && session()){
+    t.sharedWith=t.people.split(',').map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
+    if(!t.sharedWith.length)return alert('Enter at least one co-author email.')
+    if(t.sharedWith.some(s=>!editing?.sharedWith?.includes(s))&&!confirm('Share this task, including the full checklist, with '+t.sharedWith.join(', ')+' when synced?'))return
+  }
+  mutate(t.id,t)
+  close()
+  toast(editing?'Task saved':'Task added')
+}
+$('remove').onclick=()=>{
+  const t=editing
+  if(!confirm('Delete “'+t.title+'”?'))return
+  if(JSON.stringify(tasks().find(x=>x.id===t.id))!==JSON.stringify(t))return alert('Task changed. Reopen before deleting.')
+  mutate(t.id,null);close();toast('Task deleted',()=>mutate(t.id,t))
+}
+function celebrate(){
+  if(read('quiet',false)||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const theme=[['🇨🇴','🇨🇴'],['🐻','💛','💙'],['💡','✨']][Math.floor(Math.random()*3)]
+  for(let i=0;i<18;i++){
+    const s=el('span','spark',theme[i%theme.length])
+    s.setAttribute('aria-hidden','true')
+    s.style.setProperty('--x',Math.cos(i*2.4)*(12+Math.random()*28)+'vw')
+    s.style.setProperty('--y',Math.sin(i*2.4)*(12+Math.random()*27)-9+'vh')
+    document.body.append(s);setTimeout(()=>s.remove(),1150)
   }
 }
-
-function saveOverrides() {
-  localStorage.setItem(OVERRIDES_KEY, JSON.stringify(overrides));
+function toggle(t){
+  const done=open(t)
+  mutate(t.id,{...t,status:done?'done':'open',completedAt:done?stamp():null,finishedDay:done?today:''})
+  if(done)celebrate()
+  toast(done?'Task completed':'Task reopened',()=>mutate(t.id,t))
 }
-
-function hasUnsyncedChanges() {
-  return overrides.newTasks.length > 0 || Object.keys(overrides.edits).length > 0 || overrides.deletes.length > 0;
-}
-
-function computeWorkingTasks() {
-  const merged = baseTasks
-    .filter((t) => !overrides.deletes.includes(t.id))
-    .map((t) => (overrides.edits[t.id] ? { ...t, ...overrides.edits[t.id] } : t));
-  return merged.concat(overrides.newTasks);
-}
-
-async function init() {
-  try {
-    const res = await fetch("tasks.json", { cache: "no-store" });
-    baseTasks = await res.json();
-    localStorage.setItem(BASE_CACHE_KEY, JSON.stringify(baseTasks));
-  } catch (e) {
-    const cached = localStorage.getItem(BASE_CACHE_KEY);
-    baseTasks = cached ? JSON.parse(cached) : [];
+function card(t){
+  const node=el('article','task-card'+(open(t)?'':' done'))
+  node.style.setProperty('--accent',labels[t.label])
+  const tick=check('Complete '+t.title,!open(t),()=>toggle(t))
+  tick.className='task-check'
+  const body=el('div','task-body')
+  body.append(button(t.title,()=>edit(t),'task-title'))
+  if(t.description)body.append(el('p','task-desc',t.description))
+  const meta=el('div','task-meta')
+  meta.append(el('span','task-label-chip',t.label))
+  if(t.group)meta.append(el('span','task-source',t.people||'Group task'))
+  const d=effective(t,today)
+  meta.append(el('span','task-date',d?(d===today?'Today':fmt(d))+(t.plan!==d?' · from '+fmt(t.plan):''):'Unscheduled'))
+  if(t.due)meta.append(el('span','task-date'+(t.due<today&&open(t)?' overdue':''),'Due '+fmt(t.due)))
+  if(t.createdAt)meta.append(el('span','task-source','Added '+String(t.createdAt).slice(0,10)))
+  body.append(meta)
+  if(t.steps.length){
+    const details=el('details','steps')
+    details.append(el('summary','',t.steps.filter(s=>s.done).length+' / '+t.steps.length+' subtasks'))
+    t.steps.forEach((s,i)=>{
+      const label=el('label')
+      label.append(check(s.text,s.done,()=>mutate(t.id,{...t,steps:t.steps.map((x,j)=>i===j?{...x,done:!x.done}:x)})),s.text)
+      details.append(label)
+    })
+    body.append(details)
   }
-
-  overrides = loadOverrides();
-  tasks = computeWorkingTasks();
-
-  buildLabelFilters();
-  buildLabelSelect();
-  render();
+  if(t.sharedWith?.length && session()){
+    body.append(button('Preview invitation',()=>{
+      const b=panel('Invitation preview')
+      const link='https://aodavilaospina.github.io/to-do/#group='+encodeURIComponent(t.id)
+      const msg='Let’s work on “'+t.title+'”. Sign in with your invited email to open the shared checklist.\n\n'+link
+      b.append(el('p','',msg))
+      for(const email of t.sharedWith){
+        const a=el('a','', 'Draft email to '+email)
+        a.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(t.title)+'&body='+encodeURIComponent(msg)
+        b.append(a,el('br'))
+      }
+    },'muted'))
+  }
+  const star=button(t.star?'★':'☆',()=>mutate(t.id,{...t,star:!t.star}),'priority','Next Up')
+  star.setAttribute('aria-pressed',!!t.star)
+  star.setAttribute('aria-label','Prioritize '+t.title)
+  node.append(tick,body,star)
+  node.dataset.id=t.id
+  return node
 }
-
-function refresh() {
-  tasks = computeWorkingTasks();
-  saveOverrides();
-  render();
+function list(rows,msg='No matching tasks.'){
+  const block=el('div','task-list')
+  block.append(...(rows.length?rows.map(card):[el('p','empty-state',msg)]))
+  return block
 }
-
-function buildLabelFilters() {
-  els.labelFilters.innerHTML = "";
-  const allChip = document.createElement("button");
-  allChip.className = "label-chip" + (activeLabelFilter === null ? " active" : "");
-  allChip.textContent = "All labels";
-  if (activeLabelFilter === null) allChip.style.background = "var(--navy)";
-  allChip.onclick = () => {
-    activeLabelFilter = null;
-    buildLabelFilters();
-    render();
-  };
-  els.labelFilters.appendChild(allChip);
-
-  DEFAULT_LABELS.forEach((label) => {
-    const chip = document.createElement("button");
-    chip.className = "label-chip" + (activeLabelFilter === label.name ? " active" : "");
-    chip.textContent = label.name;
-    if (activeLabelFilter === label.name) chip.style.background = label.color;
-    chip.onclick = () => {
-      activeLabelFilter = activeLabelFilter === label.name ? null : label.name;
-      buildLabelFilters();
-      render();
-    };
-    els.labelFilters.appendChild(chip);
-  });
+const sections=['Today','Week','All Tasks','Group Tasks','Month']
+function section(name,caption){
+  const sec=el('section'),line=el('div','line')
+  line.append(el('h2','',name),typeof caption==='string'?el('span','caption',caption):caption)
+  sec.append(line)
+  if(!views.size||views.has(name))$('content').append(sec)
+  return sec
 }
-
-function buildLabelSelect() {
-  els.labelInput.innerHTML = "";
-  DEFAULT_LABELS.forEach((label) => {
-    const opt = document.createElement("option");
-    opt.value = label.name;
-    opt.textContent = label.name;
-    els.labelInput.appendChild(opt);
-  });
+function arrows(title,move,period){
+  const line=el('div','actions')
+  line.append(button('‹',()=>move(-1),'','Previous '+period),button(title,()=>move(0),'','Current '+period),button('›',()=>move(1),'','Next '+period))
+  return line
 }
-
-function formatDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+function dot(t){
+  const d=el('span','dot')
+  d.style.setProperty('--accent',labels[t.label])
+  return d
 }
-
-function getFiltered() {
-  return tasks.filter((t) => {
-    if (currentView === "active" && t.status !== "open") return false;
-    if (currentView === "done" && t.status !== "done") return false;
-    if (activeLabelFilter && t.label !== activeLabelFilter) return false;
-    if (searchTerm) {
-      const hay = (t.title + " " + t.description).toLowerCase();
-      if (!hay.includes(searchTerm.toLowerCase())) return false;
+function showDay(s,rows){
+  const body=panel(fmt(s,{weekday:'long',month:'short',day:'numeric',year:'numeric'}))
+  day=s
+  body.append(button('＋ Individual',()=>edit(null,false,s)),button('＋ Group',()=>edit(null,true,s)),list(rows.filter(t=>onDay(t,s,today))))
+}
+function render(){
+  const expanded=[...document.querySelectorAll('article details[open]')].map(x=>x.closest('article').dataset.id)
+  status()
+  const q=$('searchBox').value.trim().toLowerCase()
+  const all=tasks().filter(t=>(!category||t.label===category)&&[t.title,t.description,t.label,t.people,...t.steps.map(s=>s.text)].join(' ').toLowerCase().includes(q))
+  const rows=all.filter(t=>filter==='all'||open(t)===(filter==='active'))
+  $('content').replaceChildren()
+  for(const b of $('views').children)b.setAttribute('aria-pressed',views.has(b.textContent))
+  for(const b of $('labels').children){b.classList.toggle('active',category===b.textContent);b.setAttribute('aria-pressed',category===b.textContent)}
+  for(const b of $('filters').children){b.classList.toggle('active',filter===b.textContent.toLowerCase());b.setAttribute('aria-pressed',b.classList.contains('active'))}
+  if(!tasks().length&&!session()&&!incoming.length){
+    const prompt=el('p','muted','This list is saved on this device. ')
+    prompt.append(button('Sign in or import tasks',settings))
+    $('content').append(prompt)
+  }
+  const daily=section('Today',fmt(today,{weekday:'long',month:'long',day:'numeric'}))
+  const stars=rows.filter(t=>t.star&&open(t))
+  if(stars.length)daily.append(el('h3','','★ Next Up'),list(stars),el('h3','','On the schedule'))
+  daily.append(list(rows.filter(t=>onDay(t,today,today)&&!stars.includes(t)),stars.length?'No other tasks scheduled for today.':'No tasks scheduled for today.'))
+  if(!stars.length&&!rows.some(t=>onDay(t,today,today))&&rows.some(t=>open(t)&&!t.plan)){
+    const choose=button('Choose from unscheduled tasks',()=>{
+      const body=panel('Plan for today')
+      for(const t of rows.filter(t=>open(t)&&!t.plan))body.append(button(t.title,()=>{mutate(t.id,{...t,plan:today});close()}))
+    })
+    daily.querySelector('.empty-state').append(el('br'),choose)
+  }
+  const weekly=section('Week',arrows(fmt(week)+' – '+fmt(shift(week,6)),n=>{week=n?shift(week,n*7):monday(today);render()},'week'))
+  const strip=el('div','week')
+  for(let i=0;i<7;i++){
+    const s=shift(week,i),cell=el('div',s===today?'today':'')
+    cell.append(button(fmt(s,{weekday:'short',day:'numeric'}),()=>showDay(s,rows),'weekday'))
+    const matches=rows.filter(t=>onDay(t,s,today))
+    for(const t of matches){
+      const item=button('',()=>edit(t),open(t)?'':'strike')
+      item.append(dot(t),t.title)
+      cell.append(item)
     }
-    return true;
-  });
-}
-
-function render() {
-  const filtered = getFiltered().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  els.taskList.innerHTML = "";
-
-  if (filtered.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "No tasks here. Add one with the + button.";
-    els.taskList.appendChild(empty);
+    if(!matches.length)cell.append(el('span','muted','—'))
+    strip.append(cell)
   }
-
-  filtered.forEach((task) => {
-    const card = document.createElement("div");
-    card.className = "task-card" + (task.status === "done" ? " done" : "");
-    card.style.borderLeftColor = labelColor(task.label);
-
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.className = "task-check";
-    check.checked = task.status === "done";
-    check.onclick = (e) => {
-      e.stopPropagation();
-      toggleDone(task.id);
-    };
-
-    const body = document.createElement("div");
-    body.className = "task-body";
-    body.onclick = () => openModal(task);
-
-    const title = document.createElement("p");
-    title.className = "task-title";
-    title.textContent = task.title;
-
-    const desc = document.createElement("p");
-    desc.className = "task-desc";
-    desc.textContent = task.description || "";
-
-    const meta = document.createElement("div");
-    meta.className = "task-meta";
-
-    const labelChip = document.createElement("span");
-    labelChip.className = "task-label-chip";
-    labelChip.textContent = task.label;
-    labelChip.style.background = labelColor(task.label);
-
-    const date = document.createElement("span");
-    date.className = "task-date";
-    date.textContent = task.status === "done" ? "Done " + formatDate(task.completedAt) : formatDate(task.createdAt);
-
-    meta.appendChild(labelChip);
-    meta.appendChild(date);
-
-    if (task.source === "whiteboard") {
-      const src = document.createElement("span");
-      src.className = "task-source";
-      src.textContent = "from whiteboard";
-      meta.appendChild(src);
+  weekly.append(strip)
+  const total=all.length,done=all.filter(t=>!open(t)).sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt)))
+  const rate=total?Math.round(done.length/total*100):0
+  const overall=section('All Tasks',rows.length+' shown')
+  overall.append(list(rows))
+  const tracker=el('div','tracker')
+  for(const [k,v] of Object.entries({Total:total,Open:total-done.length,Done:done.length,Completion:rate+'%'})){
+    const item=el('div','tracker-card')
+    item.append(el('span','tracker-number',v),el('span','tracker-caption',k))
+    tracker.append(item)
+  }
+  overall.append(tracker)
+  if(done.length){
+    const recent=el('ul','achievements-list')
+    for(const t of done.slice(0,5)){
+      const item=el('li','',t.title)
+      item.append(el('span','ach-date',t.completedAt?.slice(0,10)||''))
+      recent.append(item)
     }
-
-    body.appendChild(title);
-    if (task.description) body.appendChild(desc);
-    body.appendChild(meta);
-
-    card.appendChild(check);
-    card.appendChild(body);
-    els.taskList.appendChild(card);
-  });
-
-  renderStats();
-  renderAchievements();
-  updateSyncStatus();
-}
-
-function renderStats() {
-  const total = tasks.length;
-  const done = tasks.filter((t) => t.status === "done").length;
-  const open = total - done;
-  const rate = total === 0 ? 0 : Math.round((done / total) * 100);
-  els.statTotal.textContent = total;
-  els.statOpen.textContent = open;
-  els.statDone.textContent = done;
-  els.statRate.textContent = rate + "%";
-}
-
-function renderAchievements() {
-  const done = tasks
-    .filter((t) => t.status === "done")
-    .sort((a, b) => new Date(b.completedAt || 0) - new Date(a.completedAt || 0))
-    .slice(0, 6);
-  els.achievementsList.innerHTML = "";
-  if (done.length === 0) {
-    const li = document.createElement("li");
-    li.textContent = "Nothing completed yet.";
-    els.achievementsList.appendChild(li);
-    return;
+    overall.append(el('h3','','Recently Completed'),recent)
   }
-  done.forEach((t) => {
-    const li = document.createElement("li");
-    const label = document.createElement("span");
-    label.textContent = t.title;
-    const date = document.createElement("span");
-    date.className = "ach-date";
-    date.textContent = formatDate(t.completedAt);
-    li.appendChild(label);
-    li.appendChild(date);
-    els.achievementsList.appendChild(li);
-  });
+  const groups=rows.filter(t=>t.group)
+  const invited=incoming.filter(r=>!category&&[r.title,r.notes].join(' ').toLowerCase().includes(q)&&(filter==='all'||r.finished===(filter==='done')))
+  const groupSection=section('Group Tasks',(groups.length+invited.length)+' shown')
+  if(groups.length||!invited.length)groupSection.append(list(groups,'No group tasks in this view.'))
+  for(const row of invited.filter(r=>Array.isArray(r.steps)&&r.steps.every(s=>typeof s?.text==='string'))){
+    const box=el('article','task-card')
+    const body=el('div','task-body')
+    body.append(el('span','muted','Shared with me'),el('div','task-title',row.title),el('p','task-desc',row.notes||''),el('span','muted',[row.planned,row.deadline&&'Due '+row.deadline].filter(Boolean).join(' · ')))
+    for(const [i,step] of row.steps.entries()){
+      const label=el('label')
+      const input=check(step.text,step.done,async()=>{
+        input.disabled=true
+        try{
+          if(!await rpc('progress',{person:row.owner,item_id:row.item,rev:row.rev,step_no:i,completed:input.checked}))throw Error()
+          await sync()
+        }catch{input.checked=step.done;input.disabled=false;toast('Could not update. Check your connection or refresh.')}
+      })
+      input.disabled=row.finished||step.text.split('|')[1]?.trim().toLowerCase()!==session()?.email.toLowerCase()
+      label.append(input,step.text);body.append(label,el('br'))
+    }
+    box.append(body);groupSection.append(box)
+    if(location.hash==='#group='+encodeURIComponent(row.item)){box.scrollIntoView();history.replaceState(null,'',location.pathname)}
+  }
+  const monthly=section('Month',arrows(fmt(month,{month:'long',year:'numeric'}),n=>{
+    const d=date(month)
+    d.setMonth(d.getMonth()+n)
+    month=n?iso(d):today.slice(0,7)+'-01';render()
+  },'month'))
+  const grid=el('div','calendar')
+  for(const title of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])grid.append(el('span','',title))
+  for(let s=monday(month);s<month;s=shift(s,1))grid.append(el('span'))
+  for(let s=month;s.slice(0,7)===month.slice(0,7);s=shift(s,1)){
+    const matches=rows.filter(t=>onDay(t,s,today)),cell=button(String(date(s).getDate()),()=>showDay(s,rows),s===today?'today':'')
+    cell.setAttribute('aria-label',fmt(s)+', '+matches.length+' tasks')
+    const dots=el('span','dots')
+    dots.append(...matches.map(dot));cell.append(dots);grid.append(cell)
+  }
+  monthly.append(grid)
+  if(day&&$('panel').open)showDay(day,rows)
+  for(const d of document.querySelectorAll('article details'))if(expanded.includes(d.closest('article').dataset.id))d.open=true
 }
-
-function setOverrideForTask(id, patch) {
-  const isLocalOnly = overrides.newTasks.some((t) => t.id === id);
-  if (isLocalOnly) {
-    overrides.newTasks = overrides.newTasks.map((t) => (t.id === id ? { ...t, ...patch } : t));
-  } else {
-    overrides.edits[id] = { ...(overrides.edits[id] || {}), ...patch };
+function preview(data){
+  const choices=candidates(records,data).map(t=>({...t,sharedWith:[]}))
+  const body=panel('Review import')
+  body.append(el('p','muted',choices.length+' new · '+(data.length-choices.length)+' existing IDs skipped. Nothing will overwrite an existing task.'))
+  if(!choices.length)return
+  const selected=new Set(choices)
+  const accept=button('Import selected',()=>{
+    const add=candidates(records,[...selected])
+    write([...add.map(task=>({task,id:task.id,version:0,dirty:true})),...records])
+    close();toast(add.length+' tasks imported');sync()
+  },'primary')
+  for(const t of choices){
+    const label=el('label')
+    label.append(check(t.title,true,e=>e.target.checked?selected.add(t):selected.delete(t.id)),t.title)
+    if(t.description)label.append(el('div','muted',t.description))
+    body.append(label)
+  }
+  body.append(accept)
+}
+function settings(){
+  const body=panel('Settings & backups')
+  const quiet=el('label')
+  quiet.append(check('Celebrations',!read('quiet',false),e=>localStorage.setItem('quiet',JSON.stringify(!e.target.checked))),'Celebrate completed tasks')
+  body.append(quiet,el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
+  const file=Object.assign(el('input'),{type:'file',accept:'.json',hidden:true})
+  file.onchange=async()=>{try{preview(JSON.parse(await file.files[0].text()))}catch{alert('Could not read this task backup.')}}
+  body.append(button('Export JSON',()=>{
+    const a=el('a')
+    a.download='andy-todo-'+today+'.json'
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks(),null,2)],{type:'application/json'}))
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }),button('Import JSON',()=>file.click()),file)
+  if(local)body.append(button('Review whiteboards',async()=>preview(await (await fetch('./whiteboards.json')).json())))
+  body.append(el('h3','','Private sync'))
+  if(session()){
+    body.append(el('p','muted',session().email+' · Local copies stay on this device after signing out.'))
+    if(read(devices,[]).length)body.append(button('Review device tasks',()=>preview(read(devices,[]).flatMap(r=>r.task?[r.task]:[]))))
+    body.append(button('Sign out',()=>{logout();location.reload()}))
+    for(const r of records.filter(r=>r.conflict)){
+      const saved=r.conflict.task
+      const detail=el('details')
+      detail.append(el('summary','','Review conflict · '+(r.task||saved).title),el('pre','',JSON.stringify({local:r.task,remote:saved},null,2)))
+      const resolve=keep=>{
+        if(records.find(x=>x.id===r.id)?.conflict?.version!==r.conflict.version)return settings()
+        const next={id:r.id,task:keep?r.task:saved,dirty:keep,version:r.conflict.version}
+        write(records.map(x=>x.id===r.id?next:x));settings();sync()
+      }
+      detail.append(button('Keep local',()=>resolve(true)),button('Keep cloud',()=>resolve(false)))
+      body.append(detail)
+    }
+  }else if(enabled){
+    body.append(el('p','muted','Sign in on a trusted device. Your private account opens separately. Use Review device tasks to bring local work into it.'))
+    const form=el('form'),email=Object.assign(el('input'),{type:'email',required:true,placeholder:'Email',autocomplete:'email'})
+    const pass=Object.assign(el('input'),{type:'password',required:true,placeholder:'Password',autocomplete:'current-password'})
+    const msg=el('p','muted')
+    form.append(email,pass,Object.assign(el('button','primary','Sign in'),{type:'submit'}),msg)
+    form.onsubmit=async e=>{
+      e.preventDefault()
+      try{await login(email.value.trim(),pass.value);location.reload()}
+      catch{msg.textContent='Sign-in failed. Check your connection, email and password.'}
+    }
+    form.append(button('Create account',async()=>{
+      if(!form.reportValidity())return
+      if(pass.value.length<10){msg.textContent='Choose at least 10 characters.';return}
+      try{
+        await signup(email.value.trim(),pass.value)
+        msg.textContent='Check your email for a confirmation link. After confirming, return here and sign in.'
+      }catch{msg.textContent='Could not register. Check your email and password or try again later.'}
+    }))
+    body.append(form)
   }
 }
-
-function toggleDone(id) {
-  const task = tasks.find((t) => t.id === id);
-  if (!task) return;
-  const patch =
-    task.status === "open"
-      ? { status: "done", completedAt: new Date().toISOString() }
-      : { status: "open", completedAt: null };
-  setOverrideForTask(id, patch);
-  refresh();
+for(const name of sections)$('views').append(button(name,()=>{
+  if(views.has(name))views.delete(name);else views.add(name)
+  if(views.size===sections.length)views.clear()
+  render()
+}))
+for(const [name,color] of Object.entries(labels)){
+  const b=button(name,()=>{category=category===name?'':name;render()},'label-chip')
+  b.style.setProperty('--accent',color)
+  $('labels').append(b)
+  $('label').add(new Option(name,name))
 }
-
-function openModal(task) {
-  editingTaskId = task ? task.id : null;
-  els.modalTitle.textContent = task ? "Edit Task" : "New Task";
-  els.titleInput.value = task ? task.title : "";
-  els.descInput.value = task ? task.description : "";
-  els.labelInput.value = task ? task.label : DEFAULT_LABELS[0].name;
-  els.deleteBtn.classList.toggle("hidden", !task);
-  els.modal.classList.remove("hidden");
-  els.titleInput.focus();
-}
-
-function closeModal() {
-  els.modal.classList.add("hidden");
-  editingTaskId = null;
-}
-
-function saveTaskFromModal() {
-  const title = els.titleInput.value.trim();
-  if (!title) {
-    els.titleInput.focus();
-    return;
+for(const name of ['Active','All','Done'])$('filters').append(button(name,()=>{filter=name.toLowerCase();render()}))
+$('searchBox').oninput=render
+$('individual').onclick=()=>edit()
+$('group').onclick=()=>edit(null,true)
+$('prefs').onclick=$('settings').onclick=settings
+for(const b of document.querySelectorAll('[data-close]'))b.onclick=close
+function tick(){
+  const next=iso(new Date())
+  if(next!==today){
+    if(week===monday(today))week=monday(next)
+    if(month.startsWith(today.slice(0,7)))month=next.slice(0,7)+'-01'
+    today=next;render()
   }
-  const description = els.descInput.value.trim();
-  const label = els.labelInput.value;
-
-  if (editingTaskId) {
-    setOverrideForTask(editingTaskId, { title, description, label });
-  } else {
-    overrides.newTasks.push({
-      id: uid(),
-      title,
-      description,
-      label,
-      status: "open",
-      createdAt: new Date().toISOString(),
-      completedAt: null,
-      source: "manual",
-      whiteboardRef: null,
-    });
+}
+function midnight(){
+  const next=new Date()
+  next.setHours(24,0,0,100)
+  setTimeout(()=>{tick();midnight()},Math.max(100,next-Date.now()))
+}
+if(!records){
+  let base=read('todoDashboard_base_v2',[])
+  if(!session()&&local&&!base.length){
+    try{base=await (await fetch('./baseline.json')).json()}catch{}
   }
-  refresh();
-  closeModal();
+  const initial=session()?[]:legacy(base,read('todoDashboard_overrides_v2',{}))
+  write(initial.map(task=>({id:task.id,task,dirty:true,version:0})))
 }
-
-function deleteTask() {
-  if (!editingTaskId) return;
-  const isLocalOnly = overrides.newTasks.some((t) => t.id === editingTaskId);
-  if (isLocalOnly) {
-    overrides.newTasks = overrides.newTasks.filter((t) => t.id !== editingTaskId);
-  } else {
-    overrides.deletes.push(editingTaskId);
-    delete overrides.edits[editingTaskId];
-  }
-  refresh();
-  closeModal();
-}
-
-function updateSyncStatus() {
-  const unsynced = hasUnsyncedChanges();
-  els.syncBtn.style.opacity = unsynced ? "1" : "0.55";
-  els.syncBtn.title = unsynced ? "Unsynced changes — click to download tasks.json" : "Synced — nothing new to push";
-}
-
-function downloadTasksJson() {
-  const merged = computeWorkingTasks();
-  const data = JSON.stringify(merged, null, 2);
-  const blob = new Blob([data], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "tasks.json";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-
-  baseTasks = merged;
-  overrides = { newTasks: [], edits: {}, deletes: [] };
-  localStorage.setItem(BASE_CACHE_KEY, data);
-  saveOverrides();
-  tasks = computeWorkingTasks();
-  render();
-
-  showToast("Downloaded tasks.json. Tell Claude to sync — it'll pick this up, check for new whiteboard photos, and commit.");
-}
-
-let toastTimer = null;
-function showToast(message) {
-  els.syncStatus.textContent = message;
-  els.syncStatus.classList.remove("hidden");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.syncStatus.classList.add("hidden"), 6000);
-}
-
-els.addTaskBtn.addEventListener("click", () => openModal(null));
-els.syncBtn.addEventListener("click", downloadTasksJson);
-els.saveBtn.addEventListener("click", saveTaskFromModal);
-els.cancelBtn.addEventListener("click", closeModal);
-els.deleteBtn.addEventListener("click", deleteTask);
-els.modal.addEventListener("click", (e) => {
-  if (e.target === els.modal) closeModal();
-});
-els.searchBox.addEventListener("input", (e) => {
-  searchTerm = e.target.value;
-  render();
-});
-els.viewToggle.addEventListener("click", (e) => {
-  if (e.target.tagName !== "BUTTON") return;
-  currentView = e.target.dataset.view;
-  [...els.viewToggle.children].forEach((b) => b.classList.toggle("active", b === e.target));
-  render();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeModal();
-});
-
-init();
+window.addEventListener('storage',e=>{if(e.key==='andy.session'&&(session()?.id||'local')!==account)location.reload();if(e.key===key){records=read(key,[]);render()}})
+window.addEventListener('online',sync)
+window.addEventListener('offline',status)
+document.addEventListener('visibilitychange',()=>{tick();sync()})
+if(location.hash.startsWith('#group=')){views.add('Group Tasks');filter='all';if(!session())settings()}
+render();midnight();sync()
+setInterval(sync,20000)
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Offline app unavailable on this device.'))
