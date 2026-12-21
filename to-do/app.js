@@ -1,4 +1,4 @@
-import {labels,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
+import {horizon,labels,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
 import {enabled,session,login,signup,logout,reconcile,rpc} from './sync.js'
 const $=id=>document.getElementById(id)
 const el=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text})
@@ -18,7 +18,7 @@ const devices='andy.todo.v1.local'
 let today=iso(new Date()),week=monday(today),month=today.slice(0,7)+'-01'
 let queued=false
 let incoming=[]
-let records=read(key,null), filter='active', category='', views=new Set(), editing, day, timer, busy=false
+let records=read(key,null), filter='active', categories=new Set(), views=new Set(), editing, day, timer, busy=false
 const tasks=()=>records.flatMap(r=>r.task?[r.task]:[])
 const fmt=(s,opt={month:'short',day:'numeric'})=>date(s).toLocaleDateString('en-US',opt)
 const open=t=>t.status!=='done'
@@ -65,7 +65,7 @@ async function sync(){
   }
 }
 function status(){
-  $('state').textContent=!session()?'Sign in · Device':!navigator.onLine?'Offline':records.some(r=>r.conflict)?'Review conflict':busy?'Syncing…':records.some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
+  $('state').textContent=!session()?'Sign in':!navigator.onLine?'Offline':records.some(r=>r.conflict)?'Review conflict':busy?'Syncing…':records.some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
 }
 function close(){for(const d of document.querySelectorAll('dialog[open]'))d.close();day=null}
 function panel(title){
@@ -75,6 +75,14 @@ function panel(title){
   $('panel').showModal()
   return $('body')
 }
+let linkDates=false
+function showHorizon(){
+  const plan=$('plan').value,due=$('due').value
+  const range=horizon({plan,due})
+  $('horizon').textContent=range ? range+' · '+(plan && due>plan?'Shown throughout this date range':'One scheduled day') : 'Unscheduled'
+}
+$('plan').oninput=()=>{if(linkDates)$('due').value=$('plan').value;showHorizon()}
+$('due').oninput=()=>{linkDates=false;showHorizon()}
 function edit(t,group=false,when=''){
   close()
   editing=t
@@ -84,10 +92,12 @@ function edit(t,group=false,when=''){
   $('heading').textContent=(t?'Edit':'New')+(group?' group task':' task')
   $('title').value=t?.title||''
   $('desc').value=t?.description||''
-  $('label').value=t?.label||category||'General'
+  $('label').value=t?.label||(categories.size===1?[...categories][0]:'General')
   $('star').checked=!!t?.star
   $('plan').value=t?.plan??(t?'':when||today)
-  $('due').value=t?.due||''
+  linkDates=!t
+  $('due').value=t?t.due||'':$('plan').value
+  showHorizon()
   $('people').value=t?.people||''
   $('shareLine').hidden=!session()
   $('share').checked=!!t?.sharedWith?.length
@@ -125,9 +135,14 @@ $('remove').onclick=()=>{
 }
 function celebrate(){
   if(read('quiet',false)||matchMedia('(prefers-reduced-motion: reduce)').matches)return
-  const theme=[['🇨🇴','🇨🇴'],['🐻','💛','💙'],['💡','✨']][Math.floor(Math.random()*3)]
+  const themes=['flag','cal','barca','🤖','💻','💡','🔬','icon']
+  const theme=themes[Math.floor(Math.random()*themes.length)]
   for(let i=0;i<18;i++){
-    const s=el('span','spark',theme[i%theme.length])
+    const s=el('span','spark')
+    const symbol=i%3===2?themes[Math.floor(Math.random()*themes.length)]:theme
+    if(['flag','cal','barca','icon'].includes(symbol)){
+      s.append(el('span','emblem '+symbol,symbol==='cal'?'Cal':symbol==='barca'?'FCB':''))
+    }else s.textContent=symbol
     s.setAttribute('aria-hidden','true')
     s.style.setProperty('--x',Math.cos(i*2.4)*(12+Math.random()*28)+'vw')
     s.style.setProperty('--y',Math.sin(i*2.4)*(12+Math.random()*27)-9+'vh')
@@ -153,7 +168,8 @@ function card(t){
   if(t.group)meta.append(el('span','task-source',t.people||'Group task'))
   const d=effective(t,today)
   meta.append(el('span','task-date',d?(d===today?'Today':fmt(d))+(t.plan!==d?' · from '+fmt(t.plan):''):'Unscheduled'))
-  if(t.due)meta.append(el('span','task-date'+(t.due<today&&open(t)?' overdue':''),'Due '+fmt(t.due)))
+  if(horizon(t))meta.append(el('span','period',horizon(t)))
+  if(t.due&& (t.due!==d||t.due<today))meta.append(el('span','task-date'+(t.due<today&&open(t)?' overdue':''),'Due '+fmt(t.due)))
   if(t.createdAt)meta.append(el('span','task-source','Added '+String(t.createdAt).slice(0,10)))
   body.append(meta)
   if(t.steps.length){
@@ -212,17 +228,17 @@ function dot(t){
 function showDay(s,rows){
   const body=panel(fmt(s,{weekday:'long',month:'short',day:'numeric',year:'numeric'}))
   day=s
-  body.append(button('＋ Individual',()=>edit(null,false,s)),button('＋ Group',()=>edit(null,true,s)),list(rows.filter(t=>onDay(t,s,today))))
+  body.append(button('＋ Task',()=>edit(null,false,s)),button('＋ Group',()=>edit(null,true,s)),list(rows.filter(t=>onDay(t,s,today))))
 }
 function render(){
   const expanded=[...document.querySelectorAll('article details[open]')].map(x=>x.closest('article').dataset.id)
   status()
   const q=$('searchBox').value.trim().toLowerCase()
-  const all=tasks().filter(t=>(!category||t.label===category)&&[t.title,t.description,t.label,t.people,...t.steps.map(s=>s.text)].join(' ').toLowerCase().includes(q))
+  const all=tasks().filter(t=>(!categories.size||categories.has(t.label))&&[t.title,t.description,t.label,t.people,...t.steps.map(s=>s.text)].join(' ').toLowerCase().includes(q))
   const rows=all.filter(t=>filter==='all'||open(t)===(filter==='active'))
   $('content').replaceChildren()
   for(const b of $('views').children)b.setAttribute('aria-pressed',views.has(b.textContent))
-  for(const b of $('labels').children){b.classList.toggle('active',category===b.textContent);b.setAttribute('aria-pressed',category===b.textContent)}
+  for(const b of $('labels').children){b.classList.toggle('active',categories.has(b.textContent));b.setAttribute('aria-pressed',categories.has(b.textContent))}
   for(const b of $('filters').children){b.classList.toggle('active',filter===b.textContent.toLowerCase());b.setAttribute('aria-pressed',b.classList.contains('active'))}
   if(!tasks().length&&!session()&&!incoming.length){
     const prompt=el('p','muted','This list is saved on this device. ')
@@ -276,7 +292,7 @@ function render(){
     overall.append(el('h3','','Recently Completed'),recent)
   }
   const groups=rows.filter(t=>t.group)
-  const invited=incoming.filter(r=>!category&&[r.title,r.notes].join(' ').toLowerCase().includes(q)&&(filter==='all'||r.finished===(filter==='done')))
+  const invited=incoming.filter(r=>!categories.size&&[r.title,r.notes].join(' ').toLowerCase().includes(q)&&(filter==='all'||r.finished===(filter==='done')))
   const groupSection=section('Group Tasks',(groups.length+invited.length)+' shown')
   if(groups.length||!invited.length)groupSection.append(list(groups,'No group tasks in this view.'))
   for(const row of invited.filter(r=>Array.isArray(r.steps)&&r.steps.every(s=>typeof s?.text==='string'))){
@@ -339,7 +355,7 @@ function settings(){
   const body=panel('Settings & backups')
   const quiet=el('label')
   quiet.append(check('Celebrations',!read('quiet',false),e=>localStorage.setItem('quiet',JSON.stringify(!e.target.checked))),'Celebrate completed tasks')
-  body.append(quiet,el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
+  body.append(quiet,button('Install To-Do',installHelp),el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
   const file=Object.assign(el('input'),{type:'file',accept:'.json',hidden:true})
   file.onchange=async()=>{try{preview(JSON.parse(await file.files[0].text()))}catch{alert('Could not read this task backup.')}}
   body.append(button('Export JSON',()=>{
@@ -394,12 +410,36 @@ for(const name of sections)$('views').append(button(name,()=>{
   render()
 }))
 for(const [name,color] of Object.entries(labels)){
-  const b=button(name,()=>{category=category===name?'':name;render()},'label-chip')
+  const b=button(name,()=>{if(categories.has(name))categories.delete(name);else categories.add(name);if(categories.size===Object.keys(labels).length)categories.clear();render()},'label-chip')
+  if(name==='Learning')b.title='Lectures, seminars, paper reading and conferences'
   b.style.setProperty('--accent',color)
   $('labels').append(b)
   $('label').add(new Option(name,name))
 }
 for(const name of ['Active','All','Done'])$('filters').append(button(name,()=>{filter=name.toLowerCase();render()}))
+let installPrompt
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault()
+  installPrompt=e
+  $('install').hidden=false
+})
+window.addEventListener('appinstalled',()=>{$('install').hidden=true;installPrompt=null})
+async function installHelp(){
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return toast('To-Do is already open as an app.')
+  if(installPrompt){
+    const p=installPrompt
+    installPrompt=null
+    await p.prompt()
+    $('install').hidden=true
+    return
+  }
+  const b=panel('Install To-Do')
+  b.append(el('h3','','iPhone and iPad'),el('p','','In Safari, tap Share → Add to Home Screen. Turn on Open as Web App if shown, then tap Add.'),
+    el('h3','','Computer'),el('p','','In Chrome, use the install icon in the address bar or the menu → Cast, save, and share → Install page as app.'),
+    el('p','muted','Open the icon and sign in with the same email on each device. Make sure the status says Synced before switching devices.'))
+}
+$('install').onclick=installHelp
+if(/iPad|iPhone/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)$('install').hidden=!!navigator.standalone
 $('searchBox').oninput=render
 $('individual').onclick=()=>edit()
 $('group').onclick=()=>edit(null,true)
@@ -433,4 +473,4 @@ document.addEventListener('visibilitychange',()=>{tick();sync()})
 if(location.hash.startsWith('#group=')){views.add('Group Tasks');filter='all';if(!session())settings()}
 render();midnight();sync()
 setInterval(sync,20000)
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Offline app unavailable on this device.'))
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>notice('Offline app unavailable on this device.'))

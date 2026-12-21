@@ -1,4 +1,4 @@
-export const labels = {General:'#002852',Research:'#4682b4',Teaching:'#b34e53',Logistics:'#db9634',Personal:'#5c8a5c',Tools:'#7d5a8c'}
+export const labels = {General:'#002852',Research:'#4682b4',Tools:'#7d5a8c',Teaching:'#b34e53',Learning:'#db9634',Logistics:'#636e79',Personal:'#5c8a5c'}
 export const iso = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 export const date = s => new Date(s+'T12:00:00')
 export function shift(s,n) {
@@ -12,7 +12,16 @@ export function effective(t,today) {
   const end = t.status==='done' ? t.finishedDay || t.plan : today
   return t.plan < end ? end : t.plan
 }
+// Use calendar dates, so a DST transition never changes the horizon.
+export function horizon({plan,due}){
+  if(!plan && !due)return ''
+  if(!plan || !due || due<=plan)return 'Daily'
+  return due<=shift(plan,7)?'Weekly':'Monthly'
+}
 export function onDay(t,s,today) {
+  if(t.plan && t.due>t.plan && s>=t.plan && s<=t.due){
+    return t.status!=='done' || !t.finishedDay || s<=t.finishedDay
+  }
   return effective(t,today)===s || t.due===s
 }
 export function normalize(t) {
