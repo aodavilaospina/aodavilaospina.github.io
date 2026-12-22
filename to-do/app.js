@@ -368,11 +368,60 @@ function preview(backup){
   }
   body.append(accept)
 }
+async function widgets(){
+  const body=panel('iPhone & iPad widgets')
+  const file='https://aodavilaospina.github.io/to-do/To-Do.scripting'
+  const link=(title,href)=>Object.assign(el('a','',title),{href,target:'_blank',rel:'noopener noreferrer'})
+  body.append(el('p','','Add all four widgets using Scripting on each device. Your pairing code works once for ten minutes.'))
+  const steps=el('p')
+  steps.append(link('1. Get Scripting','https://apps.apple.com/us/app/id6479691128'),' · ',
+    link('2. Import To-Do','https://scripting.fun/import_scripts?urls='+encodeURIComponent(JSON.stringify([file]))),
+    ' · ',link('Download file',file))
+  body.append(steps,el('p','muted','3. Copy a code below, then run To-Do in Scripting and paste it. The script can read your first six tasks, including Project and Team, see counts and complete tasks. Only pair trusted devices.'))
+  body.append(el('p','muted','Add a Scripting widget and choose To-Do. Small shows Focus. Set a second small widget’s Parameter to private for counts only. Medium shows Short list and large shows Agenda. Tap a colored circle to finish a task.'))
+  if(!session()){body.append(button('Sign in first',settings));return}
+  const area=el('section')
+  body.append(area)
+  const current=()=>area.isConnected&&$('panel').open&&session()?.id===account
+  async function manage(action,device){
+    if(!current())return
+    area.replaceChildren(el('p','muted','Connecting…'))
+    try{
+      const result=await rpc('widgets',{action,device_name:device||null})
+      if(!current())return
+      area.replaceChildren()
+      if(action==='issue'){
+        const code=Object.assign(el('input'),{readOnly:true,value:result.code,autocomplete:'off'})
+        code.setAttribute('aria-label','One-time code')
+        code.onclick=()=>code.select()
+        const clear=()=>{code.value=''}
+        $('panel').addEventListener('close',clear,{once:true})
+        setTimeout(clear,600000)
+        const copy=button('Copy code',async()=>{
+          try{await navigator.clipboard.writeText(code.value);copy.textContent='Copied ✓'}
+          catch{code.select();copy.textContent='Select and copy'}
+        },'primary')
+        area.append(el('h3','',device+' · One-time code'),code,copy,button('Back to devices',()=>{clear();manage('list')}))
+        return
+      }
+      for(const name of ['iPhone','iPad']){
+        const item=result.find(x=>x.device===name)
+        area.append(el('h3','',name+' · '+(!item?'Not paired':item.paired?'Paired':'Code issued')))
+        area.append(button(item?'Replace code':'Create code',()=>{
+          if(!item||confirm('Disconnect the current '+name+' pairing and create a new code?'))manage('issue',name)
+        },'primary'))
+        if(item)area.append(button('Revoke',()=>{if(confirm('Revoke widget access for this '+name+'?'))manage('revoke',name)}))
+      }
+      area.append(el('p','muted','Pairings last one year and stay active after website sign-out. Revoke here to disconnect. Remove the widget to clear any visible copy.'))
+    }catch{if(current())area.replaceChildren(el('p','','Could not reach your account. Check your connection and sign-in.'),button('Retry',()=>manage('list')))}
+  }
+  await manage('list')
+}
 function settings(){
   const body=panel('Settings & backups')
   const quiet=el('label')
   quiet.append(check('Celebrations',!read('quiet',false),e=>localStorage.setItem('quiet',JSON.stringify(!e.target.checked))),'Celebrate completed tasks')
-  body.append(quiet,button('Install To-Do',installHelp),el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
+  body.append(quiet,button('Install To-Do',installHelp),button('iPhone & iPad widgets',widgets),el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
   const file=Object.assign(el('input'),{type:'file',accept:'.json',hidden:true})
   file.onchange=async()=>{try{preview(JSON.parse(await file.files[0].text()))}catch{alert('Could not read this task backup.')}}
   body.append(button('Export JSON',()=>{
