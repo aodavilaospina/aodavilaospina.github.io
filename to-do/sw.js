@@ -1,4 +1,4 @@
-const cacheName='andy-todo-04'
+const cacheName='andy-todo-05'
 const shell=['./','index.html','cards.css','style.css','app.js','model.js','organize.js','config.js','sync.js','manifest.webmanifest','icon-192.png','icon-512.png']
 const allowed=new Set(shell.map(s=>new URL(s,self.registration.scope).href))
 self.addEventListener('message',e=>{if(e.data==='activate')e.waitUntil(self.skipWaiting())})

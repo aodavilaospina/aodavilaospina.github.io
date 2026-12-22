@@ -139,11 +139,16 @@ $('remove').onclick=()=>{
 function celebrate(){
   if(read('quiet',false)||matchMedia('(prefers-reduced-motion: reduce)').matches)return
   const themes=['flag','cal','barca','🤖','💻','💡','🔬','icon']
-  const theme=themes[Math.floor(Math.random()*themes.length)]
+  const racing=['ferrari','f1','🏎️','🏁','🏆']
+  const raceDay=Math.random()<0.25
+  const pool=raceDay?racing:themes
+  const theme=pool[Math.floor(Math.random()*pool.length)]
   for(let i=0;i<18;i++){
     const s=el('span','spark')
-    const symbol=i%3===2?themes[Math.floor(Math.random()*themes.length)]:theme
-    if(['flag','cal','barca','icon'].includes(symbol)){
+    const symbol=raceDay?racing[(i+racing.indexOf(theme))%racing.length]:i%3===2?pool[Math.floor(Math.random()*pool.length)]:theme
+    if(symbol==='ferrari'||symbol==='f1'){
+        s.append(el('span','emblem '+symbol,symbol==='f1'?'F1':'♞'))
+      }else if(['flag','cal','barca','icon'].includes(symbol)){
       s.append(el('span','emblem '+symbol,symbol==='cal'?'Cal':symbol==='barca'?'FCB':''))
     }else s.textContent=symbol
     s.setAttribute('aria-hidden','true')

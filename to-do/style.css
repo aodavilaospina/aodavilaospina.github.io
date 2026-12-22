@@ -197,3 +197,7 @@ header .header-inner .name-link:hover{color:white}
  #views button{font-size:clamp(.77rem,3.6vw,1.05rem)}
  .label-filters{justify-content:center}
 }
+
+/* Racing celebration, drawn locally so it also works offline. */
+.ferrari{background:linear-gradient(90deg,#148458 33%,white 33% 67%,#c82935 67%) top/100% 5px no-repeat,#ffdb26;color:#15191d;font:26px/1 Georgia,serif;padding-top:2px;clip-path:polygon(0 0,100% 0,97% 62%,86% 81%,50% 100%,14% 81%,3% 62%)}
+.f1{background:#d5201b;color:white;font:italic 900 18px/1 Arial,sans-serif;letter-spacing:-1px;transform:skewX(-12deg);border-radius:5px;height:24px;width:34px}
