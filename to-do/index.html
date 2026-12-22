@@ -16,7 +16,7 @@
 <body>
 <header><div class="header-inner">
 <a class="name-link" href="https://aodavilaospina.github.io/">← Andrés Dávila-Ospina</a>
-<h1>To-Do</h1>
+<h1><a href="https://aodavilaospina.github.io/to-do/">To-Do</a></h1>
 <button id="settings" title="Account, preferences and sync"><span id="state">Sign in</span> ⚙</button>
 <nav id="views" aria-label="Visible sections"></nav></div></header>
 <main>
@@ -27,8 +27,12 @@
 <button class="fab fab-inline fab-primary" id="individual" aria-label="New task" title="Task">+</button>
 <button class="fab fab-inline fab-secondary" id="group" aria-label="New group task" title="Group task"><svg width="27" height="22" viewBox="0 0 30 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"><circle cx="6" cy="7" r="3"/><circle cx="24" cy="7" r="3"/><path d="M1 19Q1 11 9 13M29 19Q29 11 21 13M11 15h8m-4-4v8"/></svg></button>
 </div></div>
-<div class="line"><div class="view-toggle" id="filters"></div>
+<div class="filter-line">
+<div id="markers"></div>
+<button id="manage" title="Manage labels and dropdowns">＋ Customize</button>
+<div class="view-toggle" id="filters"></div>
 <button id="install" hidden>Install To-Do ↗</button></div>
+<button id="upgrade" hidden>Update available · Reload To-Do</button>
 <p id="notice" hidden role="alert"></p>
 <div id="content"></div>
 <footer>Andrés Dávila-Ospina &nbsp; · &nbsp; <button id="prefs">Settings & backups</button></footer>
@@ -40,8 +44,9 @@
 <div class="line"><label>Label<select id="label"></select></label><label><input type="checkbox" id="star"> ★ Next Up</label></div>
 <div class="line"><label>Plan for<input type="date" id="plan"></label><label>Deadline<input type="date" id="due"></label></div>
 <small id="horizon" aria-live="polite"></small>
-<div id="team"><label>Co-authors<input id="people" list="contacts" placeholder="Name or email, separated by commas"></label><datalist id="contacts"></datalist>
-<label id="shareLine"><input type="checkbox" id="share"> Share with listed email addresses</label>
+<div id="markerInputs"></div>
+<div id="team"><label>Collaborator emails<input id="emails" placeholder="For sharing only, separated by commas"></label>
+<label id="shareLine"><input type="checkbox" id="share"> Share with these addresses</label>
 <small id="scope">Private until shared. Members see the title, notes, dates and entire checklist, including assignees. No mail is sent.</small></div>
 <details id="more"><summary>Subtasks</summary><label>One per line<span id="assign"> · assign using “Task | name@email.com”</span><textarea rows="4" id="steps" placeholder="Read the draft&#10;Check the figures"></textarea></label></details>
 <div class="line"><button type="button" id="remove">Delete</button><button type="button" data-close>Cancel</button><button class="primary" type="submit">Save task</button></div>

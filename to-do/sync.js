@@ -29,12 +29,12 @@ function stable(value){
 }
 // Reconcile per task, keeping both versions for a genuine same-record collision.
 // A null task is a durable deletion. Old clients cannot silently resurrect it.
-export function merge(records,cloud,uid){
+export function merge(records,cloud,uid,options=false){
   const map=new Map(records.map(r=>[r.id,r]))
   for(const row of cloud){
     if(row.owner_id!==uid) throw Error('Wrong account')
     const {id,version,task}=row
-    if(task && normalize(task).id!==id)throw Error('Invalid cloud task')
+    if(task && (options?task.id:normalize(task).id)!==id)throw Error('Invalid cloud task')
     const local=map.get(id)
     if(local && local.version>=version) continue
     if(local?.dirty && stable(local.task)!==stable(task)){
@@ -46,11 +46,11 @@ export function merge(records,cloud,uid){
 export async function rpc(action,parameters={}){
   return api('/rest/v1/rpc/andy_'+action,{method:'POST',body:JSON.stringify(parameters)},session().access_token)
 }
-export async function reconcile(read,write){
+export async function reconcile(read,write,options=false){
   let s=session()
   if(!s)return
   if(s.expires_at<Date.now()/1000+60)s=await authenticate('refresh_token',{refresh_token:s.refresh_token})
-  const path='/rest/v1/andy_tasks'
+  const path=options?'/rest/v1/andy_options':'/rest/v1/andy_tasks'
   const active=()=>session()?.id===s.id
   const rows=[]
   for(let offset=0;;){
@@ -60,7 +60,7 @@ export async function reconcile(read,write){
     offset+=page.length
   }
   if(!active())return
-  const merged=merge(read(),rows,s.id)
+  const merged=merge(read(),rows,s.id,options)
   if(JSON.stringify(merged)!==JSON.stringify(read()))write(merged)
   for(const r of merged.filter(x=>x.dirty&&!x.conflict)){
     if(!active())return

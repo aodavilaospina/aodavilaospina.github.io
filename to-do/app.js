@@ -1,4 +1,5 @@
-import {horizon,labels,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
+import {clean,fold,validOption,optionId,catalog,values,suggestions,matches,ink} from './organize.js'
+import {horizon,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
 import {enabled,session,login,signup,logout,reconcile,rpc} from './sync.js'
 const $=id=>document.getElementById(id)
 const el=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text})
@@ -53,7 +54,9 @@ async function sync(){
     await navigator.locks.request(key,async()=>{
       if(session()?.id!==account)return
       records=read(key,[])
+      options=read(optionKey,[])
       await reconcile(()=>records,write)
+      if(session()?.id===account)await reconcile(()=>options,saveOptions,true)
     })
     const shared=await rpc('groups')
     if(JSON.stringify(shared)!==JSON.stringify(incoming)){incoming=shared;render()}
@@ -65,7 +68,7 @@ async function sync(){
   }
 }
 function status(){
-  $('state').textContent=!session()?'Sign in':!navigator.onLine?'Offline':records.some(r=>r.conflict)?'Review conflict':busy?'Syncing…':records.some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
+  $('state').textContent=!session()?'Sign in':!navigator.onLine?'Offline':[...records,...options].some(r=>r.conflict)?'Review conflict':busy?'Syncing…':[...records,...options].some(r=>r.dirty)?'Pending':$('notice').hidden?'Synced':'Paused'
 }
 function close(){for(const d of document.querySelectorAll('dialog[open]'))d.close();day=null}
 function panel(title){
@@ -92,17 +95,17 @@ function edit(t,group=false,when=''){
   $('heading').textContent=(t?'Edit':'New')+(group?' group task':' task')
   $('title').value=t?.title||''
   $('desc').value=t?.description||''
-  $('label').value=t?.label||(categories.size===1?[...categories][0]:'General')
+  markerInputs(t)
+  $('label').value=t?tag(t):(categories.size===1?[...categories][0]:'General')
   $('star').checked=!!t?.star
   $('plan').value=t?.plan??(t?'':when||today)
   linkDates=!t
   $('due').value=t?t.due||'':$('plan').value
   showHorizon()
-  $('people').value=t?.people||''
+  $('emails').value=t?.sharedWith?.join(', ')||''
   $('shareLine').hidden=!session()
   $('share').checked=!!t?.sharedWith?.length
   $('scope').textContent=session()?'Members see title, notes, dates and the whole checklist, including assignees. No mail is sent.':'Sign in to share. Device-only groups are private.'
-  $('contacts').replaceChildren(...[...new Set(tasks().flatMap(x=>x.people?.split(',').map(a=>a.trim())||[]).filter(Boolean))].map(x=>new Option(x,x)))
   $('steps').value=t?.steps.map(s=>s.text).join('\n')||''
   $('more').open=!!$('steps').value
   $('remove').hidden=!t
@@ -116,10 +119,10 @@ $('edit').onsubmit=e=>{
   if(editing&&JSON.stringify(current)!==JSON.stringify(editing)){alert('This task changed while open. Reopen it before saving.');return}
   const t={...editing||{id:crypto.randomUUID(),createdAt:stamp(),status:'open',source:'manual'},title:$('title').value.trim(),
     description:$('desc').value.trim(),label:$('label').value,star:$('star').checked,plan:$('plan').value,due:$('due').value,
-    group:!$('team').hidden,people:$('people').value.trim(),steps:checklist($('steps').value,editing?.steps)}
+    ...markerData(),group:!$('team').hidden,people:clean($('people').value),steps:checklist($('steps').value,editing?.steps)}
   t.sharedWith=[]
   if(t.group && $('share').checked && session()){
-    t.sharedWith=t.people.split(',').map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
+    t.sharedWith=$('emails').value.split(',').map(s=>s.trim().toLowerCase()).filter(s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))
     if(!t.sharedWith.length)return alert('Enter at least one co-author email.')
     if(t.sharedWith.some(s=>!editing?.sharedWith?.includes(s))&&!confirm('Share this task, including the full checklist, with '+t.sharedWith.join(', ')+' when synced?'))return
   }
@@ -157,15 +160,18 @@ function toggle(t){
 }
 function card(t){
   const node=el('article','task-card'+(open(t)?'':' done'))
-  node.style.setProperty('--accent',labels[t.label])
+  node.style.setProperty('--accent',colors.get(tag(t)))
   const tick=check('Complete '+t.title,!open(t),()=>toggle(t))
   tick.className='task-check'
   const body=el('div','task-body')
   body.append(button(t.title,()=>edit(t),'task-title'))
   if(t.description)body.append(el('p','task-desc',t.description))
   const meta=el('div','task-meta')
-  meta.append(el('span','task-label-chip',t.label))
-  if(t.group)meta.append(el('span','task-source',t.people||'Group task'))
+  const chip=el('span','task-label-chip',tag(t))
+  chip.style.color=ink(colors.get(tag(t)))
+  meta.append(chip)
+  markerChips(t,meta)
+  if(t.group&&!t.people)meta.append(el('span','task-source','Group task'))
   const d=effective(t,today)
   meta.append(el('span','task-date',d?(d===today?'Today':fmt(d))+(t.plan!==d?' · from '+fmt(t.plan):''):'Unscheduled'))
   if(horizon(t))meta.append(el('span','period',horizon(t)))
@@ -222,7 +228,7 @@ function arrows(title,move,period){
 }
 function dot(t){
   const d=el('span','dot')
-  d.style.setProperty('--accent',labels[t.label])
+  d.style.setProperty('--accent',colors.get(tag(t)))
   return d
 }
 function showDay(s,rows){
@@ -231,10 +237,11 @@ function showDay(s,rows){
   body.append(button('＋ Task',()=>edit(null,false,s)),button('＋ Group',()=>edit(null,true,s)),list(rows.filter(t=>onDay(t,s,today))))
 }
 function render(){
+  organize()
   const expanded=[...document.querySelectorAll('article details[open]')].map(x=>x.closest('article').dataset.id)
   status()
   const q=$('searchBox').value.trim().toLowerCase()
-  const all=tasks().filter(t=>(!categories.size||categories.has(t.label))&&[t.title,t.description,t.label,t.people,...t.steps.map(s=>s.text)].join(' ').toLowerCase().includes(q))
+  const all=tasks().filter(t=>(!categories.size||categories.has(tag(t)))&&matches(t,picks)&&[t.title,t.description,tag(t),...fields.flatMap(f=>values(t,f.id)),...t.steps.map(s=>s.text)].join(' ').toLowerCase().includes(q))
   const rows=all.filter(t=>filter==='all'||open(t)===(filter==='active'))
   $('content').replaceChildren()
   for(const b of $('views').children)b.setAttribute('aria-pressed',views.has(b.textContent))
@@ -292,7 +299,7 @@ function render(){
     overall.append(el('h3','','Recently Completed'),recent)
   }
   const groups=rows.filter(t=>t.group)
-  const invited=incoming.filter(r=>!categories.size&&[r.title,r.notes].join(' ').toLowerCase().includes(q)&&(filter==='all'||r.finished===(filter==='done')))
+  const invited=incoming.filter(r=>!categories.size&&!picks.size&&[r.title,r.notes].join(' ').toLowerCase().includes(q)&&(filter==='all'||r.finished===(filter==='done')))
   const groupSection=section('Group Tasks',(groups.length+invited.length)+' shown')
   if(groups.length||!invited.length)groupSection.append(list(groups,'No group tasks in this view.'))
   for(const row of invited.filter(r=>Array.isArray(r.steps)&&r.steps.every(s=>typeof s?.text==='string'))){
@@ -332,14 +339,19 @@ function render(){
   if(day&&$('panel').open)showDay(day,rows)
   for(const d of document.querySelectorAll('article details'))if(expanded.includes(d.closest('article').dataset.id))d.open=true
 }
-function preview(data){
+function preview(backup){
+  const data=Array.isArray(backup)?backup:backup.tasks
+  const extra=Array.isArray(backup.options)?backup.options.filter(o=>validOption(o)&&!options.some(x=>x.id===o.id)):[]
   const choices=candidates(records,data).map(t=>({...t,sharedWith:[]}))
   const body=panel('Review import')
   body.append(el('p','muted',choices.length+' new · '+(data.length-choices.length)+' existing IDs skipped. Nothing will overwrite an existing task.'))
-  if(!choices.length)return
+  if(extra.length)body.append(el('p','muted',extra.length+' new label or dropdown settings will also be imported.'))
+  if(!choices.length&&!extra.length)return
   const selected=new Set(choices)
   const accept=button('Import selected',()=>{
     const add=candidates(records,[...selected])
+    const incoming=new Map(extra.filter(o=>!options.some(x=>x.id===o.id)).map(task=>[task.id,{id:task.id,task,dirty:true,version:0}]))
+    if(incoming.size)saveOptions([...options,...incoming.values()])
     write([...add.map(task=>({task,id:task.id,version:0,dirty:true})),...records])
     close();toast(add.length+' tasks imported');sync()
   },'primary')
@@ -361,7 +373,7 @@ function settings(){
   body.append(button('Export JSON',()=>{
     const a=el('a')
     a.download='andy-todo-'+today+'.json'
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(tasks(),null,2)],{type:'application/json'}))
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({tasks:tasks(),options:options.map(r=>r.task)},null,2)],{type:'application/json'}))
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }),button('Import JSON',()=>file.click()),file)
   if(local)body.append(button('Review whiteboards',async()=>preview(await (await fetch('./whiteboards.json')).json())))
@@ -370,14 +382,17 @@ function settings(){
     body.append(el('p','muted',session().email+' · Local copies stay on this device after signing out.'))
     if(read(devices,[]).length)body.append(button('Review device tasks',()=>preview(read(devices,[]).flatMap(r=>r.task?[r.task]:[]))))
     body.append(button('Sign out',()=>{logout();location.reload()}))
-    for(const r of records.filter(r=>r.conflict)){
+    for(const r of [...records,...options].filter(r=>r.conflict)){
+      const setting=options.includes(r)
       const saved=r.conflict.task
       const detail=el('details')
       detail.append(el('summary','','Review conflict · '+(r.task||saved).title),el('pre','',JSON.stringify({local:r.task,remote:saved},null,2)))
       const resolve=keep=>{
-        if(records.find(x=>x.id===r.id)?.conflict?.version!==r.conflict.version)return settings()
+        const current=setting?options:records
+        if(current.find(x=>x.id===r.id)?.conflict?.version!==r.conflict.version)return settings()
         const next={id:r.id,task:keep?r.task:saved,dirty:keep,version:r.conflict.version}
-        write(records.map(x=>x.id===r.id?next:x));settings();sync()
+        const save=setting?saveOptions:write
+        save(current.map(x=>x.id===r.id?next:x));settings();sync()
       }
       detail.append(button('Keep local',()=>resolve(true)),button('Keep cloud',()=>resolve(false)))
       body.append(detail)
@@ -409,12 +424,150 @@ for(const name of sections)$('views').append(button(name,()=>{
   if(views.size===sections.length)views.clear()
   render()
 }))
-for(const [name,color] of Object.entries(labels)){
-  const b=button(name,()=>{if(categories.has(name))categories.delete(name);else categories.add(name);if(categories.size===Object.keys(labels).length)categories.clear();render()},'label-chip')
-  if(name==='Learning')b.title='Lectures, seminars, paper reading and conferences'
-  b.style.setProperty('--accent',color)
-  $('labels').append(b)
-  $('label').add(new Option(name,name))
+const optionKey='andy.options.v1.'+account
+let options=read(optionKey,[]), colors, fields
+const picks=new Map()
+const tag=t=>colors.has(t.label)?t.label:'General'
+function saveOptions(next){
+  if((session()?.id||'local')!==account)throw Error('Account changed')
+  localStorage.setItem(optionKey,JSON.stringify(next))
+  options=next
+  render()
+}
+function setOption(kind,title,color,removed=false){
+  const id=optionId(kind,title),old=options.find(r=>r.id===id)
+  if(old?.conflict)return alert('Resolve the conflict in Settings first.')
+  const row={id,task:{id,title,kind,color,removed},dirty:true,version:old?.version||0}
+  if(!validOption(row.task))return alert('Choose another name.')
+  saveOptions([...options.filter(r=>r.id!==id),row])
+  setTimeout(sync,100)
+  manage()
+}
+function manage(){
+  const body=panel('Labels & dropdowns')
+  const form=el('form','customize')
+  const kind=el('select')
+  kind.setAttribute('aria-label','Type')
+  kind.add(new Option('Label','label'))
+  kind.add(new Option('Dropdown','field'))
+  const name=Object.assign(el('input'),{required:true,maxLength:40,placeholder:'New label',id:'optionName'})
+  const color=Object.assign(el('input'),{type:'color',value:'#317974',title:'Label color',id:'optionColor'})
+  kind.onchange=()=>{
+    color.hidden=kind.value==='field'
+    name.placeholder=color.hidden?'e.g. Stage':'New label'
+  }
+  const msg=el('div','overdue')
+  form.append(kind,name,color,el('button','primary','Add'))
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const title=clean(name.value)
+    if(!title||[...colors.keys(),...fields.map(f=>f.title)].some(x=>fold(x)===fold(title))){
+      msg.textContent='Choose a unique name.';return
+    }
+    const previous=options.find(o=>o.id===optionId(kind.value,title))?.task
+    setOption(kind.value,previous?.title||title,color.value)
+  }
+  body.append(form,msg,el('h3','','Labels'))
+  for(const [title,hex] of colors){
+    const row=el('div','optionRow')
+    const chip=el('span','task-label-chip',title)
+    chip.style.setProperty('--accent',hex)
+    chip.style.color=ink(hex)
+    row.append(chip)
+    if(title!=='General')row.append(button('Delete',()=>{
+      const count=tasks().filter(t=>t.label===title).length
+      if(confirm('Remove '+title+'? '+count+' tasks will appear under General. Adding this label again restores the grouping for unchanged tasks.'))setOption('label',title,hex,true)
+    },'muted','Delete '+title))
+    else row.append(el('small','','Default'))
+    body.append(row)
+  }
+  body.append(el('h3','','Dropdowns'),el('small','','Project and Team are always available. Add a field here, then enter its values in your tasks.'))
+  for(const f of fields.slice(2)){
+    const row=el('div','optionRow',f.title)
+    row.append(button('Remove',()=>{
+      if(confirm('Hide '+f.title+'? Add the same dropdown again to recover its values.'))setOption('field',f.title,'',true)
+    },'muted'))
+    body.append(row)
+  }
+}
+$('manage').onclick=manage
+function organize(){
+  const data=tasks()
+  ;({colors,fields}=catalog(options,data))
+  for(const c of categories)if(!colors.has(c))categories.delete(c)
+  for(const id of picks.keys())if(!fields.some(f=>f.id===id))picks.delete(id)
+  const chips=[]
+  for(const [name,color] of colors){
+    const b=button(name,()=>{
+      if(categories.has(name))categories.delete(name);else categories.add(name)
+      if(categories.size===colors.size)categories.clear()
+      render()
+    },'label-chip')
+    if(name==='Learning')b.title='Lectures, seminars, paper reading and conferences'
+    b.style.setProperty('--accent',color)
+    if(categories.has(name))b.style.color=ink(color)
+    chips.push(b)
+  }
+  $('labels').replaceChildren(...chips)
+  $('markers').replaceChildren(...fields.map(f=>{
+    const control=el('select')
+    control.setAttribute('aria-label','Filter by '+f.title)
+    control.dataset.field=f.id
+    control.add(new Option(f.title,''))
+    const choices=suggestions(data,f.id)
+    for(const s of choices)control.add(new Option(s,s))
+    if(picks.has(f.id)){
+      const selected=choices.find(s=>fold(s)===fold(picks.get(f.id)))
+      if(selected){control.value=selected;control.className='picked'}
+      else picks.delete(f.id)
+    }
+    control.onchange=()=>{
+      if(control.value)picks.set(f.id,control.value);else picks.delete(f.id)
+      render()
+    }
+    return control
+  }))
+  if(picks.size)$('markers').append(button('Clear',()=>{picks.clear();render()},'muted','Clear dropdown filters'))
+}
+function markerInputs(t){
+  $('label').replaceChildren(...[...colors.keys()].map(s=>new Option(s,s)))
+  $('markerInputs').replaceChildren(...fields.map((f,i)=>{
+    const label=el('label','',f.title)
+    const input=Object.assign(el('input'),{id:i<2?f.id:'extra'+i,placeholder:i===1?'Names, comma separated':'Type or select',maxLength:180,autocomplete:'off'})
+    const list=el('datalist')
+    list.id='choices'+i
+    input.dataset.field=f.id
+    input.setAttribute('list',list.id)
+    const choices=suggestions(tasks(),f.id)
+    for(const choice of choices)list.append(new Option(choice,choice))
+    if(i===1){
+      input.oninput=()=>{
+        const prefix=input.value.slice(0,input.value.lastIndexOf(',')+1)
+        const used=prefix.split(',').map(fold)
+        list.replaceChildren(...choices.filter(s=>!used.includes(fold(s))).map(s=>new Option(s,prefix?prefix+' '+s:s)))
+      }
+    }
+    input.value=t?values(t,f.id).join(', '):picks.get(f.id)||''
+    label.append(input,list)
+    return label
+  }))
+}
+function markerData(){
+  const markers={...editing?.markers}
+  for(const input of $('markerInputs').querySelectorAll('input')){
+    if(input.dataset.field.startsWith('field:'))markers[input.dataset.field]=clean(input.value)
+  }
+  return {project:clean($('project').value),markers}
+}
+function markerChips(t,meta){
+  for(const f of fields){
+    for(const text of values(t,f.id)){
+      const chip=el('span','task-label-chip marker',text)
+      chip.title=f.title
+      chip.setAttribute('aria-label',f.title+' · '+text)
+      meta.append(chip)
+    }
+  }
 }
 for(const name of ['Active','All','Done'])$('filters').append(button(name,()=>{filter=name.toLowerCase();render()}))
 let installPrompt
@@ -466,11 +619,33 @@ if(!records){
   const initial=session()?[]:legacy(base,read('todoDashboard_overrides_v2',{}))
   write(initial.map(task=>({id:task.id,task,dirty:true,version:0})))
 }
-window.addEventListener('storage',e=>{if(e.key==='andy.session'&&(session()?.id||'local')!==account)location.reload();if(e.key===key){records=read(key,[]);render()}})
+window.addEventListener('storage',e=>{if(e.key==='andy.session'&&(session()?.id||'local')!==account)location.reload();if(e.key===optionKey){options=read(optionKey,[]);render()}if(e.key===key){records=read(key,[]);render()}})
 window.addEventListener('online',sync)
 window.addEventListener('offline',status)
 document.addEventListener('visibilitychange',()=>{tick();sync()})
 if(location.hash.startsWith('#group=')){views.add('Group Tasks');filter='all';if(!session())settings()}
 render();midnight();sync()
 setInterval(sync,20000)
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>notice('Offline app unavailable on this device.'))
+if('serviceWorker' in navigator){
+  const sw=navigator.serviceWorker
+  sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+    let requested=false,controlled=!!sw.controller
+    const check=()=>{if(reg.waiting&&sw.controller)$('upgrade').hidden=false}
+    check()
+    reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',check))
+    $('upgrade').onclick=()=>{
+      if(document.querySelector('dialog[open]'))return
+      if(!reg.waiting)return location.reload()
+      requested=true
+      reg.waiting.postMessage('activate')
+    }
+    sw.addEventListener('controllerchange',()=>{
+      if(requested&&!document.querySelector('dialog[open]'))location.reload()
+      else if(controlled)$('upgrade').hidden=false
+      controlled=true
+    })
+    const update=()=>{if(navigator.onLine&&!document.hidden)reg.update().catch(()=>{})}
+    document.addEventListener('visibilitychange',update)
+    setInterval(update,3600000)
+  }).catch(()=>notice('Offline app unavailable on this device.'))
+}

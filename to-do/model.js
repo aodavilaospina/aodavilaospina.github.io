@@ -1,4 +1,4 @@
-export const labels = {General:'#002852',Research:'#4682b4',Tools:'#7d5a8c',Teaching:'#b34e53',Learning:'#db9634',Logistics:'#636e79',Personal:'#5c8a5c'}
+export const labels = {General:'#002852',Research:'#4682b4',Learning:'#db9634',Tools:'#7d5a8c',Teaching:'#b34e53',Logistics:'#636e79',Personal:'#5c8a5c'}
 export const iso = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 export const date = s => new Date(s+'T12:00:00')
 export function shift(s,n) {
@@ -28,9 +28,11 @@ export function normalize(t) {
   if(!t || typeof t.title!=='string'||!t.title.trim()||typeof t.id!=='string'||!t.id||
     !['open','done'].includes(t.status) || (t.steps && (!Array.isArray(t.steps)||t.steps.some(x=>typeof x?.text!=='string'))) ||
     [t.plan,t.due,t.finishedDay].some(x=>x && (typeof x!=='string'||!/^\d{4}-\d\d-\d\d$/.test(x)||iso(date(x))!==x)) ||
-    ['description','people'].some(k=>t[k]!=null && typeof t[k]!=='string')) throw Error('Invalid task record')
-  const name = ({Admin:'Logistics',Website:'Tools'})[t.label] || t.label
-  return {...t,description:t.description||'',steps:t.steps||[],label:Object.hasOwn(labels,name)?name:'General'}
+    (t.markers!=null && (typeof t.markers!=='object'||Array.isArray(t.markers)||Object.values(t.markers).some(v=>typeof v!=='string'))) ||
+    ['description','people','project'].some(k=>t[k]!=null && typeof t[k]!=='string')) throw Error('Invalid task record')
+  // Only the original dashboard used these legacy names. New labels can reuse them.
+  const name = !t.markers && t.label==='Admin'?'Logistics':!t.markers && t.label==='Website'?'Tools':t.label
+  return {...t,description:t.description||'',steps:t.steps||[],label:typeof name==='string'&&name.trim()?name:'General'}
 }
 export function legacy(base,changes={}) {
   const {edits={},deletes=[],newTasks=[]}=changes
