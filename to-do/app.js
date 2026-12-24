@@ -1,5 +1,5 @@
 import {clean,fold,validOption,optionId,catalog,values,suggestions,matches,ink} from './organize.js'
-import {horizon,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist} from './model.js'
+import {horizon,date,iso,shift,monday,onDay,effective,legacy,candidates,checklist,progress,completionDay} from './model.js'
 import {enabled,session,login,signup,logout,reconcile,rpc} from './sync.js'
 const $=id=>document.getElementById(id)
 const el=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text})
@@ -15,6 +15,10 @@ const read=(key,fallback)=>JSON.parse(localStorage.getItem(key)||JSON.stringify(
 const local=location.hostname==='127.0.0.1'||location.hostname==='localhost'
 const account=session()?.id||'local'
 const key='andy.todo.v1.'+account
+const periodKey=key+'.progress'
+const periods={quarter:'This quarter',rolling:'Last 3 months',all:'All time'}
+let period=read(periodKey,'quarter')
+if(!Object.hasOwn(periods,period))period='quarter'
 const devices='andy.todo.v1.local'
 let today=iso(new Date()),week=monday(today),month=today.slice(0,7)+'-01'
 let queued=false
@@ -283,22 +287,37 @@ function render(){
     strip.append(cell)
   }
   weekly.append(strip)
-  const total=all.length,done=all.filter(t=>!open(t)).sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt)))
-  const rate=total?Math.round(done.length/total*100):0
+  const {total,done,open:remaining,rate,start}=progress(all,today,period)
   const overall=section('All Tasks',rows.length+' shown')
   overall.append(list(rows))
+  const range=el('div','progress-range')
+  const picker=el('select')
+  picker.id='progressPeriod'
+  picker.setAttribute('aria-label','Progress period')
+  for(const [value,label] of Object.entries(periods))picker.add(new Option(label,value))
+  picker.value=period
+  picker.onchange=()=>{
+    period=picker.value
+    localStorage.setItem(periodKey,JSON.stringify(period))
+    render()
+    $('progressPeriod')?.focus({preventScroll:true})
+  }
+  const dates={month:'short',day:'numeric',year:'numeric'}
+  const span=start?fmt(start,dates)+' – '+fmt(today,dates):'Full history'
+  range.append(el('h3','','Progress'),picker,el('span','muted',span))
+  overall.append(range)
   const tracker=el('div','tracker')
-  for(const [k,v] of Object.entries({Total:total,Open:total-done.length,Done:done.length,Completion:rate+'%'})){
+  for(const [k,v] of Object.entries({Total:total,Open:remaining,Done:done.length,Completion:rate+'%'})){
     const item=el('div','tracker-card')
     item.append(el('span','tracker-number',v),el('span','tracker-caption',k))
     tracker.append(item)
   }
-  overall.append(tracker)
+  overall.append(tracker,el('p','muted progress-note',start?'Includes all open tasks and tasks completed in this period. Older completions stay in Done.':'Includes all open and completed tasks.'))
   if(done.length){
     const recent=el('ul','achievements-list')
     for(const t of done.slice(0,5)){
       const item=el('li','',t.title)
-      item.append(el('span','ach-date',t.completedAt?.slice(0,10)||''))
+      item.append(el('span','ach-date',completionDay(t)))
       recent.append(item)
     }
     overall.append(el('h3','','Recently Completed'),recent)
@@ -421,7 +440,19 @@ function settings(){
   const body=panel('Settings & backups')
   const quiet=el('label')
   quiet.append(check('Celebrations',!read('quiet',false),e=>localStorage.setItem('quiet',JSON.stringify(!e.target.checked))),'Celebrate completed tasks')
-  body.append(quiet,button('Install To-Do',installHelp),button('iPhone & iPad widgets',widgets),el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
+  body.append(quiet,button('Install To-Do',installHelp),button('iPhone & iPad widgets',widgets))
+  if(/Windows/i.test(navigator.userAgent)){
+    const startup=el('details','startup')
+    startup.append(el('summary','','Open at Windows sign-in'),
+      el('p','muted','In the Chrome profile where you installed the app, open chrome://apps. Right-click Andy · To-Do and check or uncheck Launch at startup. This setting applies only to this PC.'))
+    const copy=button('Copy chrome://apps',async()=>{
+      try{await navigator.clipboard.writeText('chrome://apps');copy.textContent='Copied ✓'}
+      catch{copy.textContent='Type chrome://apps in Chrome'}
+    })
+    startup.append(copy)
+    body.append(startup)
+  }
+  body.append(el('h3','','Task data'),el('p','muted','Export a private copy before clearing browser storage. Imports add missing tasks only.'))
   const file=Object.assign(el('input'),{type:'file',accept:'.json',hidden:true})
   file.onchange=async()=>{try{preview(JSON.parse(await file.files[0].text()))}catch{alert('Could not read this task backup.')}}
   body.append(button('Export JSON',()=>{

@@ -62,7 +62,14 @@ input{accent-color:var(--teal)}
 .dots{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
 .actions{gap:0;font-size:.88rem}
 .actions button{padding:.4rem .6rem}
-.tracker{margin:1.25rem 0}
+.progress-range{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .85rem;margin-top:1.35rem}
+.progress-range h3{margin:0}
+.progress-range select{width:auto;margin:0;cursor:pointer;color:var(--navy);border-color:var(--gold)}
+.tracker{margin:.75rem 0 .45rem}
+.progress-note{margin:0 0 1.25rem}
+.startup{margin:1rem 0}
+.startup summary{cursor:pointer;color:var(--navy)}
+.startup button{border:1px solid var(--border)}
 progress{width:100%;accent-color:var(--teal);height:.65rem}
 .achievements-list{margin-top:.75rem}
 footer{padding:1rem 0;text-align:center;border-top:1px solid var(--border)}

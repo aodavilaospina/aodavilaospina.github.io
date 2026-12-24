@@ -1,6 +1,31 @@
 export const labels = {General:'#002852',Research:'#4682b4',Learning:'#db9634',Tools:'#7d5a8c',Teaching:'#b34e53',Logistics:'#636e79',Personal:'#5c8a5c'}
 export const iso = d => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 export const date = s => new Date(s+'T12:00:00')
+// Prefer the day saved at completion, even when viewing from a different time zone.
+export function completionDay(task){
+  if(task.finishedDay)return task.finishedDay
+  if(!task.completedAt)return ''
+  if(/^\d{4}-\d\d-\d\d$/.test(task.completedAt))return task.completedAt
+  const d=new Date(task.completedAt)
+  return Number.isNaN(d.getTime())?'':iso(d)
+}
+export function progress(tasks,today,period='quarter'){
+  const d=date(today),y=d.getFullYear(),m=d.getMonth()
+  let start=iso(new Date(y,3*Math.floor(m/3),1,12))
+  if(period==='rolling'){
+    // Exclude the three-month anniversary, clamped to the last valid day.
+    const last=new Date(y,m-2,0,12).getDate()
+    start=iso(new Date(y,m-3,Math.min(last,d.getDate())+1,12))
+  }else if(period==='all')start=''
+  const open=tasks.filter(t=>t.status!=='done').length
+  const done=tasks.filter(t=>{
+    if(t.status!=='done')return false
+    const day=completionDay(t)
+    return !start||(day>=start&&day<=today)
+  }).sort((a,b)=>completionDay(b).localeCompare(completionDay(a))||String(b.completedAt).localeCompare(String(a.completedAt)))
+  const total=open+done.length
+  return {start,open,done,total,rate:total?Math.round(done.length/total*100):0}
+}
 export function shift(s,n) {
   const d=date(s)
   d.setDate(d.getDate()+n)
